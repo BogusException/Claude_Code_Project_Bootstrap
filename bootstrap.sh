@@ -8,7 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
-MKPROJ_VERSION="3.2.1"
+MKPROJ_VERSION="3.2.2"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -1162,7 +1162,7 @@ phase9_test_validate() {
     fi
 
     # --version test
-    local ver_out; ver_out="$(mkproj --version 2>&1)"
+    local ver_out; ver_out="$(bash "$BOOTSTRAP_DIR/bootstrap.sh" --version 2>&1)"
     if [[ "$ver_out" == "mkproj $MKPROJ_VERSION" ]]; then
         log "  PASS  --version output: $ver_out"
     else

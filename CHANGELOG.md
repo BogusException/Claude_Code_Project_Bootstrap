@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.2.2] - 2026-11-30 -- CRC32(bootstrap.sh) `04d27fe7`
+
+### Fixed
+- A clean clone (one template) printed a false "mkproj failed in phase initialize (line 557, exit 1)" on every run. `list_templates` ended on `[[ ]] && echo`, which returns 1 when the default template is the only one, and the ERR trap fired inside the process substitution. Converted to `if` blocks. Regression test added.
+- The template menu and its prompt printed to stdout inside `$(...)`, so they were invisible and `mkproj` looked hung on installs with several templates. They now print to stderr.
+
+### Changed
+- `mkproj --test` checks `--version` against the tree under test, not whichever `mkproj` is first on PATH. With a separate install, PATH held an older version and the release gate failed.
+- Project `CLAUDE.md` documents that `mkproj` runs from a normal install at `~/Apps/project-bootstrap`, not from the dev tree.
+
 ## [3.2.1] - 2026-11-22 -- CRC32(bootstrap.sh) `18765721`
 
 ### Added
