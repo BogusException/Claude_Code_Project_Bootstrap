@@ -113,3 +113,7 @@ Do not change Claude Code status settings while configuring Codex.
 Never print the process environment or enable shell tracing while sourcing user
 configuration. From a different host shell, pass remote programs structured
 arguments through subprocess APIs rather than mixing nested shell quote rules.
+
+## Dev and client separation
+
+Permanent rule, set globally in ~/.claude/CLAUDE.md. This repo (and ~/Repositories/project-bootstrap.git) is the full dev copy. The public GitHub repo should hold only the files a user needs to install and run. Beastie runs the client clone in ~/Apps/project-bootstrap. Splitting the public file set from the dev set is not done yet.
