@@ -62,7 +62,7 @@ class ReliabilityTests(unittest.TestCase):
         self.temp.cleanup()
 
     def shell(self, text, *args, **kwargs):
-        return command("bash", "-c", 'set -euo pipefail; source "$1/bootstrap.sh"; shift; '+text,
+        return command("bash", "-c", 'set -euo pipefail; source "$1/bootstrap.sh"; TEMPLATE_DIR="$1/templates/claude-code"; shift; '+text,
                        "test", ROOT, *args, **kwargs)
 
     def test_dry_run_writes_nothing(self):
@@ -158,9 +158,9 @@ class ReliabilityTests(unittest.TestCase):
 
     def test_forced_private_index_entries_are_rejected(self):
         repo=fixture_repo(self.base/"project")
-        git(repo,"config","core.hooksPath",str(ROOT/"templates/git-hooks"))
+        git(repo,"config","core.hooksPath",str(ROOT/"templates/claude-code/git-hooks"))
         head=git(repo,"rev-parse","HEAD").stdout
-        shutil.copy(ROOT/"templates/.gitignore",repo/".gitignore")
+        shutil.copy(ROOT/"templates/claude-code/project/.gitignore",repo/".gitignore")
         paths=["runtime.log","build/probe","responses/private.txt","responses/private\nname.txt","backups/config.bak",
                ".venv/probe","secrets/key.pem",".env",".env.production",
                ".claude/settings.local.json",".codex/auth.json","responses/.gitkeep"]
@@ -185,7 +185,7 @@ class ReliabilityTests(unittest.TestCase):
         private=repo/"responses/private.txt";private.parent.mkdir();private.write_text("private")
         git(repo,"add","-f","responses/private.txt");git(repo,"commit","-qm","Unsafe old commit")
         git(repo,"rm","-q","responses/private.txt");git(repo,"commit","-qm","Remove private file")
-        git(repo,"config","core.hooksPath",str(ROOT/"templates/git-hooks"))
+        git(repo,"config","core.hooksPath",str(ROOT/"templates/claude-code/git-hooks"))
         result=git(repo,"push","origin","main",ok=False)
         self.assertNotEqual(result.returncode,0)
         self.assertIn("Refusing private path",result.stderr)
@@ -195,7 +195,7 @@ class ReliabilityTests(unittest.TestCase):
         repo=fixture_repo(self.base/"project");bare=self.base/"remote.git"
         command(REAL_GIT,"init","--bare","-q",bare)
         git(repo,"remote","add","origin",str(bare));git(repo,"push","-qu","origin","main")
-        shutil.copytree(ROOT/"templates/git-hooks",repo/".githooks")
+        shutil.copytree(ROOT/"templates/claude-code/git-hooks",repo/".githooks")
         git(repo,"add",".githooks");git(repo,"commit","-qm","Install guards")
         return repo,bare
 
@@ -204,7 +204,7 @@ class ReliabilityTests(unittest.TestCase):
         head=git(repo,"rev-parse","HEAD").stdout
         (repo/"README.md").write_text("unstaged\n")
         (repo/"unrelated.txt").write_text("untracked")
-        command("bash",ROOT/"templates/hooks/auto-commit.sh",env={"CLAUDE_PROJECT_DIR":str(repo)})
+        command("bash",ROOT/"templates/claude-code/claude/hooks/auto-commit.sh",env={"CLAUDE_PROJECT_DIR":str(repo)})
         self.assertEqual(git(repo,"rev-parse","HEAD").stdout,head)
         self.assertEqual(git(repo,"diff","--cached","--name-only").stdout,"")
 
@@ -213,13 +213,13 @@ class ReliabilityTests(unittest.TestCase):
         (repo/"task.txt").write_text("intended")
         (repo/"unrelated.txt").write_text("leave alone")
         git(repo,"add","task.txt")
-        command("bash",ROOT/"templates/hooks/auto-commit.sh",env={"CLAUDE_PROJECT_DIR":str(repo)})
+        command("bash",ROOT/"templates/claude-code/claude/hooks/auto-commit.sh",env={"CLAUDE_PROJECT_DIR":str(repo)})
         self.assertEqual(git(repo,"show","--format=","--name-only","HEAD").stdout.strip(),"task.txt")
         self.assertIn("unrelated.txt",git(repo,"status","--short").stdout)
         git(repo,"remote","set-url","origin",str(self.base/"missing.git"))
         (repo/"task.txt").write_text("next")
         git(repo,"add","task.txt")
-        result=command("bash",ROOT/"templates/hooks/auto-commit.sh",
+        result=command("bash",ROOT/"templates/claude-code/claude/hooks/auto-commit.sh",
                        env={"CLAUDE_PROJECT_DIR":str(repo)},ok=False)
         self.assertNotEqual(result.returncode,0)
         self.assertIn("does not appear",result.stderr)
@@ -279,10 +279,10 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(backups[0].read_text(),"old launcher\n")
         self.assertEqual(stat.S_IMODE(backups[0].stat().st_mode),0o750)
 
-    def test_archive_collisions_no_duplicates_and_missing_query_failure(self):
+    def test_archive_collisions_no_duplicates_and_missing_query_is_skipped(self):
         project=self.base/"project";project.mkdir()
         command(REAL_PYTHON,"-m","venv",project/".venv")
-        hook=ROOT/"templates/hooks/save-response.sh"
+        hook=ROOT/"templates/claude-code/claude/hooks/save-response.sh"
         for text in ["first","second","third","third"]:
             command("bash",hook,env={"CLAUDE_PROJECT_DIR":str(project)},
                     data=json.dumps({"prompt":"question","last_assistant_message":text}))
@@ -293,13 +293,14 @@ class ReliabilityTests(unittest.TestCase):
         marker=project/"responses/.last-saved"
         self.assertIn("third",Path(marker.read_text().strip()).read_text())
         result=command("bash",hook,env={"CLAUDE_PROJECT_DIR":str(project)},
-                       data=json.dumps({"last_assistant_message":"no query"}),ok=False)
-        self.assertNotEqual(result.returncode,0)
+                       data=json.dumps({"last_assistant_message":"no query"}))
+        # A turn with no user query (for example a slash command) is skipped, not an error.
+        self.assertEqual(result.returncode,0)
         self.assertEqual(len(list((project/"responses").glob("*.txt"))),3)
 
     def test_doctor_is_read_only_and_reports_missing_venv(self):
         repo=fixture_repo(self.base/"project")
-        shutil.copy(ROOT/"templates/.gitignore",repo/".gitignore")
+        shutil.copy(ROOT/"templates/claude-code/project/.gitignore",repo/".gitignore")
         before=snapshot(repo/".git/config")
         result=command("bash",ROOT/"bootstrap.sh","--doctor",cwd=repo,ok=False)
         self.assertNotEqual(result.returncode,0)
@@ -352,8 +353,8 @@ class ReliabilityTests(unittest.TestCase):
     def test_wrong_project_venv_is_rejected_before_install(self):
         project=self.base/"sample";project.mkdir()
         git(project,"init","-q","-b","main")
-        shutil.copy(ROOT/"templates/.gitignore",project/".gitignore")
-        shutil.copy(ROOT/"templates/.gitattributes",project/".gitattributes")
+        shutil.copy(ROOT/"templates/claude-code/project/.gitignore",project/".gitignore")
+        shutil.copy(ROOT/"templates/claude-code/project/.gitattributes",project/".gitattributes")
         for name in ["CLAUDE.md","AGENTS.md"]:(project/name).write_text("fixture")
         (project/".claude").mkdir()
         (project/".claude/settings.json").write_text("{}")
@@ -425,7 +426,7 @@ cd() {
 
     def test_doctor_detects_tracked_private_paths(self):
         repo=fixture_repo(self.base/"project")
-        shutil.copy(ROOT/"templates/.gitignore",repo/".gitignore")
+        shutil.copy(ROOT/"templates/claude-code/project/.gitignore",repo/".gitignore")
         (repo/"secrets").mkdir();(repo/"secrets/private.txt").write_text("private")
         git(repo,"add","-f","secrets/private.txt")
         result=self.shell('PROJECT_DIR="$1"; verify_privacy_rules',repo,ok=False)

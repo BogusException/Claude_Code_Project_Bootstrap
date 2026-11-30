@@ -13,7 +13,7 @@ guard_path() {
     local blocked=false result
     if is_private_path "$1"; then
         blocked=true
-    elif git check-ignore -q -- "$1"; then
+    elif git check-ignore -q --no-index -- "$1"; then
         blocked=true
     else
         result=$?

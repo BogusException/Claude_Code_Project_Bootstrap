@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Git pre-commit and pre-push guards missed force-added files that `.gitignore` covers (`*.log`, `build/`). `git check-ignore` skips paths already in the index, so the guard now uses `--no-index`.
+
+### Changed
+- `tests/test_reliability.py` targets the v3 template layout (`templates/claude-code/...`), sets `TEMPLATE_DIR` for sourced phases, and expects `save-response.sh` to skip silently when a turn has no query. All 28 tests pass.
+
 ## [3.2.2] - 2026-11-30 -- CRC32(bootstrap.sh) `04d27fe7`
 
 ### Fixed
