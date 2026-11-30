@@ -415,6 +415,14 @@ cd() {
             "test",config,first,second,empty,
             env={"VIRTUAL_ENV":None,"MKPROJ_AUTO_VENV":None})
 
+    def test_list_templates_succeeds_with_only_the_default_template(self):
+        # A fresh clone ships one template. list_templates must still return 0,
+        # or the ERR trap prints a false "failed in phase initialize" on every run.
+        templates = self.base/"templates"
+        (templates/"claude-code").mkdir(parents=True); (templates/"global").mkdir()
+        result = self.shell('TEMPLATES_DIR="$1"; list_templates', templates)
+        self.assertEqual(result.stdout, "claude-code\n")
+
     def test_doctor_detects_tracked_private_paths(self):
         repo=fixture_repo(self.base/"project")
         shutil.copy(ROOT/"templates/.gitignore",repo/".gitignore")

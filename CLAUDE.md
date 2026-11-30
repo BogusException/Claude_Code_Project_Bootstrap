@@ -45,7 +45,7 @@ The `auto-commit.sh` Stop hook is a safety net only -- Claude commits first with
 
 ## Purpose
 
-This repo provides `bootstrap.sh` -- a bash script that scaffolds a complete Claude Code Python project from an empty directory. Run via `mkproj` (a thin launcher in `~/bin/`). All logic lives here so changes are version-controlled and take effect immediately on the next `mkproj` run.
+This repo provides `bootstrap.sh` -- a bash script that scaffolds a complete Claude Code Python project from an empty directory. Run via `mkproj` (a thin launcher in `~/bin/`). All logic lives here so changes are version-controlled. On beastie, `mkproj` runs from a normal install, a clone at `~/Apps/project-bootstrap` (`git clone`, then `bash install.sh`), not from this dev tree. To test a change before you push it, run `bash ~/Projects/project-bootstrap/bootstrap.sh` directly. After you push, run `git -C ~/Apps/project-bootstrap pull --ff-only` to update the installed copy.
 
 ## Commands
 
@@ -90,7 +90,7 @@ projSetup.md          ← original spec (reference only)
 - To change what a new project looks like: edit files in `templates/`.
 - To change bootstrap behaviour: edit `bootstrap.sh` phase functions.
 - To add a new phase: add a `phaseN_name()` function and call it in `main()`.
-- After any change here, the next `proj` run picks it up automatically.
+- A change here reaches `mkproj` on beastie only after you push it and pull it into `~/Apps/project-bootstrap`.
 
 ## Linux reliability and Codex behavior
 

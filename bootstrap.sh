@@ -543,10 +543,10 @@ _default_template_name() {
 
 list_templates() {
     local def; def="$(_default_template_name)"
-    [[ -d "$TEMPLATES_DIR/$def" ]] && echo "$def"
+    if [[ -d "$TEMPLATES_DIR/$def" ]]; then echo "$def"; fi
     while IFS= read -r -d '' d; do
         local n; n="$(basename "$d")"
-        [[ "$n" != "$def" ]] && echo "$n"
+        if [[ "$n" != "$def" ]]; then echo "$n"; fi
     done < <(find "$TEMPLATES_DIR" -mindepth 1 -maxdepth 1 -type d \
                 ! -name 'global' -print0 | sort -z)
 }
