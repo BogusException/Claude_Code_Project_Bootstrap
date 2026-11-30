@@ -558,10 +558,10 @@ prompt_template_select() {
     if (( ${#templates[@]} == 1 )); then
         echo "${templates[0]}"; return
     fi
-    printf '\nAvailable templates:\n'
+    printf '\nAvailable templates:\n' >&2
     local i
     for (( i=0; i<${#templates[@]}; i++ )); do
-        printf '  %d) %s\n' "$((i+1))" "${templates[$i]}"
+        printf '  %d) %s\n' "$((i+1))" "${templates[$i]}" >&2
     done
     local def_idx=1
     for (( i=0; i<${#templates[@]}; i++ )); do
@@ -569,13 +569,13 @@ prompt_template_select() {
     done
     local choice
     while true; do
-        printf '\nSelect template [%d - %s]: ' "$def_idx" "${templates[$((def_idx-1))]}"
+        printf '\nSelect template [%d - %s]: ' "$def_idx" "${templates[$((def_idx-1))]}" >&2
         IFS= read -r choice
         choice="${choice:-$def_idx}"
         if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#templates[@]} )); then
             echo "${templates[$((choice-1))]}"; return
         fi
-        printf 'Invalid. Enter 1-%d.\n' "${#templates[@]}"
+        printf 'Invalid. Enter 1-%d.\n' "${#templates[@]}" >&2
     done
 }
 
