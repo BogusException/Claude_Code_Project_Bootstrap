@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.2.3] - 2026-12-01 -- CRC32(bootstrap.sh) `3d4c9fd9`
 
 ### Fixed
 - Git pre-commit and pre-push guards missed force-added files that `.gitignore` covers (`*.log`, `build/`). `git check-ignore` skips paths already in the index, so the guard now uses `--no-index`.
