@@ -1,0 +1,31 @@
+name: privacy-sweep
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy-sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+
+      - name: Write private identifier patterns
+        # The patterns file is gitignored, so a runner never has it. Supply
+        # one regex per line through the PRIVATE_IDENTIFIERS repository
+        # secret. Fork pull requests get no secrets, and the sweep then
+        # reports "skipped" instead of failing.
+        env:
+          PRIVATE_IDENTIFIERS: ${{ secrets.PRIVATE_IDENTIFIERS }}
+        run: |
+          mkdir -p .claude
+          if [ -n "$PRIVATE_IDENTIFIERS" ]; then
+            printf '%s\n' "$PRIVATE_IDENTIFIERS" > .claude/private-identifiers.txt
+          fi
+
+      - name: Run privacy sweep
+        # Exit 2 means a tracked file matched a pattern. The step fails the job.
+        run: bash bootstrap.sh scan --privacy .

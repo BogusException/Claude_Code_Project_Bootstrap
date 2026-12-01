@@ -34,6 +34,13 @@ accept validate_cli_args migrate /tmp/somedir --apply
 accept validate_cli_args migrate /tmp/somedir --porcelain
 accept validate_cli_args migrate /tmp/somedir --apply --porcelain
 reject validate_cli_args status --porcelain
+accept validate_cli_args scan --privacy
+accept validate_cli_args scan --privacy /tmp/somedir
+accept validate_cli_args --scan --privacy /tmp/somedir --quiet
+reject validate_cli_args status --privacy
+reject validate_cli_args migrate --privacy
+reject validate_cli_args my_tool --privacy
+reject validate_cli_args --privacy
 reject validate_cli_args scan --porcelain
 reject validate_cli_args ""
 reject validate_cli_args --unknown

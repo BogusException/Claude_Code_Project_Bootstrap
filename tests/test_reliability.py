@@ -433,6 +433,46 @@ cd() {
         self.assertNotEqual(result.returncode,0)
         self.assertIn("Private path is already tracked",result.stderr)
 
+    def privacy_fixture(self):
+        root = self.base/"projects"
+        project = fixture_repo(root/"alpha")
+        (project/".mkproj").write_text("{}\n")
+        (project/".claude").mkdir()
+        (project/".claude/private-identifiers.txt").write_text(
+            "# comment\n\n/home/someuser/\nold-handle-xyz\n")
+        (project/".claude/private-identifiers.txt.example").write_text("# /home/someuser/\n")
+        (project/"notes.txt").write_text("fine\npath is /home/someuser/code\n")
+        (project/"untracked.txt").write_text("old-handle-xyz\n")
+        git(project, "add", "notes.txt", ".claude/private-identifiers.txt.example")
+        git(project, "commit", "-qm", "add notes")
+        return root, project
+
+    def test_privacy_scan_reports_hits_redacted_and_exits_2(self):
+        root, project = self.privacy_fixture()
+        before = snapshot(project/"notes.txt")
+        result = command("bash", ROOT/"bootstrap.sh", "scan", "--privacy", root, ok=False)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("notes.txt:2", result.stdout)
+        self.assertNotIn("someuser", result.stdout + result.stderr)
+        self.assertNotIn("untracked.txt", result.stdout)
+        self.assertNotIn("private-identifiers.txt.example:", result.stdout)
+        self.assertEqual(snapshot(project/"notes.txt"), before)
+
+    def test_privacy_scan_clean_project_exits_0(self):
+        root, project = self.privacy_fixture()
+        (project/"notes.txt").write_text("fine\n")
+        git(project, "commit", "-qam", "scrub")
+        result = command("bash", ROOT/"bootstrap.sh", "scan", "--privacy", root)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("clean", result.stdout)
+
+    def test_privacy_scan_skips_project_without_patterns_file(self):
+        root, project = self.privacy_fixture()
+        (project/".claude/private-identifiers.txt").unlink()
+        result = command("bash", ROOT/"bootstrap.sh", "scan", "--privacy", root)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("skipped", result.stdout)
+
 
 if __name__=="__main__":
     unittest.main()
