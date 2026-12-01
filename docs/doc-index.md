@@ -27,6 +27,8 @@ Section references use the format: `filename §N.N`
 
 **D**
 
+**diagnose --hooks (hook execution report)** -- config.md §mkproj diagnose --hooks
+**Hook timeouts (config file)** -- config.md §User config file
 **Dual-push (two remotes at once)** -- adding-remotes.md §5
 
 **F**
