@@ -39,12 +39,12 @@ diagnose_hooks() {
     if [[ ! -f "$settings" ]]; then err "Settings file not found: $settings"; return 1; fi
     if ! jq -e . "$settings" >/dev/null 2>&1; then err "Settings file is not valid JSON: $settings"; return 1; fi
 
-    local rows event hook_cmd owner payload start end ms rc status failed=false total=0
-    printf 'Settings: %s (timeout %ss per hook)\n' "$settings" "$timeout_s"
+    local rows event hook_cmd hook_to limit owner payload start end ms rc status failed=false total=0
+    printf 'Settings: %s (default timeout %ss, per-hook timeout from settings when set)\n' "$settings" "$timeout_s"
     printf '%-18s %-9s %6s  %-28s %s\n' EVENT RESULT MS OWNER COMMAND
     # Hooks without a command field (prompt or agent hooks) are not listed.
-    rows="$(jq -r '.hooks // {} | to_entries[] | .key as $e | .value[]? | .hooks[]? | select(.command? != null) | [$e, .command] | @tsv' "$settings")"
-    while IFS=$'\t' read -r event hook_cmd; do
+    rows="$(jq -r '.hooks // {} | to_entries[] | .key as $e | .value[]? | .hooks[]? | select(.command? != null) | [$e, (.timeout // "-"), .command] | @tsv' "$settings")"
+    while IFS=$'\t' read -r event hook_to hook_cmd; do
         if [[ -z "$event" ]]; then continue; fi
         total=$((total + 1))
         owner="$(diag_owner "$hook_cmd")"
@@ -53,10 +53,13 @@ diagnose_hooks() {
             continue
         fi
         payload="$(diag_payload "$event")"
+        # A hook's own timeout from settings.json wins, as in Claude Code. The config value covers hooks without one.
+        limit="$timeout_s"
+        if [[ "$hook_to" =~ ^[0-9]+$ ]]; then limit="$hook_to"; fi
         start=$(date +%s%N)
         rc=0
         # Here-string, not a pipe: a hook that ignores stdin must not turn into SIGPIPE under pipefail.
-        CLAUDE_PROJECT_DIR="$PWD" timeout --kill-after=1 "$timeout_s" bash -c "$hook_cmd" <<< "$payload" >/dev/null 2>&1 || rc=$?
+        CLAUDE_PROJECT_DIR="$PWD" timeout --kill-after=1 "$limit" bash -c "$hook_cmd" <<< "$payload" >/dev/null 2>&1 || rc=$?
         end=$(date +%s%N)
         ms=$(( (end - start) / 1000000 ))
         if (( rc == 0 )); then

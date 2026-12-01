@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.3.1] - 2026-12-01 -- CRC32(bootstrap.sh) `7184e38b`
+
+### Fixed
+- `mkproj diagnose --hooks` uses each hook's own `timeout` from settings.json. The global default no longer reports slow-but-allowed hooks (a 9 s SessionStart hook with a 30 s limit) as TIMEOUT.
+- `mkproj --test` skips the input suite when `tests/test-input.sh` is absent, so the public tree passes its self-test.
+
+### Added
+- `public-files.txt` and `scripts/publish-public.sh`: publish only the install-and-run files to a `public` remote as one snapshot commit per release. `release.sh` calls it when a `public` remote exists.
+
 ## [3.3.0] - 2026-12-01 -- CRC32(bootstrap.sh) `891cf584`
 
 ### Added

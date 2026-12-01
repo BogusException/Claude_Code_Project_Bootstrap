@@ -1,0 +1,22 @@
+# Files that ship in the public GitHub repo: what a user needs to install and run mkproj.
+# Everything else (tests, tasks, specs, internal docs, release tooling, hooks for this repo) stays in the dev repo.
+# One git pathspec per line. A directory includes everything under it.
+bootstrap.sh
+install.sh
+lib
+templates
+README.md
+LICENSE
+CHANGELOG.md
+.gitignore
+.gitattributes
+docs/adding-remotes.md
+docs/config.md
+docs/customizing.md
+docs/how-it-works.md
+docs/install.md
+docs/keybindings.md
+docs/overview.md
+docs/privacy-and-security.md
+docs/troubleshooting.md
+docs/usage.md

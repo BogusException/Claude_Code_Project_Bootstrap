@@ -8,7 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
-MKPROJ_VERSION="3.3.0"
+MKPROJ_VERSION="3.3.1"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -1190,8 +1190,13 @@ phase9_test_validate() {
         pass=false
     fi
 
-    if ! bash "$BOOTSTRAP_DIR/tests/test-input.sh"; then
-        pass=false
+    # tests/ ships only in the dev repo; the public tree has no input suite.
+    if [[ -f "$BOOTSTRAP_DIR/tests/test-input.sh" ]]; then
+        if ! bash "$BOOTSTRAP_DIR/tests/test-input.sh"; then
+            pass=false
+        fi
+    else
+        log "  SKIP  input suite (tests/test-input.sh not in this tree)"
     fi
 
     # Name validation

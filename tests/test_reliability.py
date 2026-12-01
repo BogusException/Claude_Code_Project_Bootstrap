@@ -501,6 +501,25 @@ cd() {
         self.assertEqual(victim.read_text(),"keep")
         self.assertIn("4 hook(s) examined",result.stdout)
 
+    def test_public_file_set_excludes_dev_files_and_installs(self):
+        result=command("bash",ROOT/"scripts/publish-public.sh","--dry-run")
+        files=[l.strip() for l in result.stdout.splitlines() if l.startswith("  ")]
+        self.assertIn("bootstrap.sh",files); self.assertIn("install.sh",files)
+        for f in files:
+            for private in ("CLAUDE.md","AGENTS.md","tasks/","tests/","responses/","scripts/",".claude/","release.sh","RELEASING.md"):
+                self.assertFalse(f.startswith(private) or f==private,f)
+
+    def test_diagnose_hooks_uses_each_hooks_own_timeout(self):
+        slow=self.script("slow2.sh","sleep 2")
+        cfg=self.base/"claude-cfg"; cfg.mkdir(exist_ok=True)
+        (cfg/"settings.json").write_text(json.dumps({"hooks":{"Stop":[{"hooks":[
+            {"type":"command","command":str(slow),"timeout":10}]}]}}))
+        conf=self.base/"conf"; conf.write_text("DIAGNOSE_HOOK_TIMEOUT=1\n")
+        result=command("bash",ROOT/"bootstrap.sh","diagnose","--hooks",cfg/"settings.json",
+                       env={"MKPROJ_CONFIG":str(conf)})
+        self.assertEqual(result.returncode,0)
+        self.assertIn("PASS",result.stdout)
+
     def test_diagnose_hooks_all_pass_exits_zero_and_uses_config_dir(self):
         ok=self.script("ok.sh",': "$(cat)"\nexit 0')
         cfg=self.hook_fixture([str(ok)])

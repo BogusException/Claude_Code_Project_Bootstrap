@@ -116,4 +116,4 @@ arguments through subprocess APIs rather than mixing nested shell quote rules.
 
 ## Dev and client separation
 
-Permanent rule, set globally in ~/.claude/CLAUDE.md. This repo (and ~/Repositories/project-bootstrap.git) is the full dev copy. The public GitHub repo should hold only the files a user needs to install and run. Beastie runs the client clone in ~/Apps/project-bootstrap. Splitting the public file set from the dev set is not done yet.
+Permanent rule, set globally in ~/.claude/CLAUDE.md. This repo (and ~/Repositories/project-bootstrap.git) is the full dev copy. The public GitHub repo should hold only the files a user needs to install and run. Beastie runs the client clone in ~/Apps/project-bootstrap. The public file set is listed in `public-files.txt`. `scripts/publish-public.sh` publishes it to a `public` remote, and `release.sh` calls it when that remote exists. Until the `public` remote is added, origin still pushes the full tree to GitHub.

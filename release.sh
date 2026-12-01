@@ -33,9 +33,9 @@ while IFS= read -r remote_url; do
         REPO_SLUG="${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}"
         break
     fi
-done < <(git remote get-url --all --push origin)
+done < <({ git remote get-url public 2>/dev/null || true; git remote get-url --all --push origin; })
 if [[ -z "$REPO_SLUG" ]]; then
-    echo "ERROR: origin has no github.com push URL. Cannot create GitHub release." >&2
+    echo "ERROR: no github.com URL on the public remote or origin push URLs. Cannot create GitHub release." >&2
     exit 1
 fi
 
@@ -64,7 +64,7 @@ sed -i "s|## \[$VERSION\] - \(.*\)$|## [$VERSION] - \1 -- CRC32(bootstrap.sh) \`
 echo "CRC stamped: $CRC"
 
 # Commit
-git add CHANGELOG.md tasks/todo.md bootstrap.sh lib/ templates/ docs/ RELEASING.md release.sh 2>/dev/null || true
+git add CHANGELOG.md tasks/todo.md bootstrap.sh lib/ templates/ docs/ RELEASING.md release.sh public-files.txt scripts/ 2>/dev/null || true
 git diff --cached --quiet && { echo "Nothing staged to commit."; } || \
     git commit -m "Release $TAG"
 
@@ -75,6 +75,11 @@ fi
 
 # Push
 git push --follow-tags
+
+# With a `public` remote, GitHub gets only the files in public-files.txt, never the dev history.
+if git remote get-url public >/dev/null 2>&1; then
+    bash scripts/publish-public.sh --tag "$TAG"
+fi
 
 # Create GitHub release
 # Range patterns test the end regex on the start line too, so a range opened on
