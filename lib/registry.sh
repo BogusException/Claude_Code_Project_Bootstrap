@@ -15,16 +15,19 @@ registry_exists() {
 # registry_read PROJECT_DIR JQ_EXPR
 registry_read() { jq -r "$2" "$(registry_path "$1")"; }
 
-# registry_create PROJECT_DIR MKPROJ_VERSION COMPONENTS_JSON
+# registry_create PROJECT_DIR MKPROJ_VERSION COMPONENTS_JSON [AGENT]
+# AGENT (claude|codex|none) is persisted as "agent"; omitted when empty.
 registry_create() {
-    local project_dir="$1" version="$2" components="$3"
+    local project_dir="$1" version="$2" components="$3" agent="${4:-}"
     local now; now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     jq -n \
         --arg v "$version" \
         --arg t "$now" \
         --argjson c "$components" \
+        --arg a "$agent" \
         '{format:1, mkproj_version:$v, installed_at:$t, updated_at:$t,
-          files:{}, components:$c}' \
+          files:{}, components:$c}
+         + (if $a != "" then {agent:$a} else {} end)' \
         > "$(registry_path "$project_dir")"
 }
 
@@ -65,6 +68,35 @@ registry_file_tier() {
     fi
 }
 
+# registry_agent PROJECT_DIR
+# Echoes the persisted agent (claude|codex|none), or nothing when unset or invalid.
+registry_agent() {
+    local f; f="$(registry_path "$1")"
+    local a=""
+    if [[ -f "$f" ]]; then a="$(jq -r '.agent // empty' "$f" 2>/dev/null || true)"; fi
+    case "$a" in
+        claude|codex|none) printf '%s\n' "$a" ;;
+    esac
+}
+
+# registry_set_agent PROJECT_DIR AGENT
+registry_set_agent() {
+    local f; f="$(registry_path "$1")"
+    local now; now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    local tmp; tmp="$(mktemp "$(dirname "$f")/.mkproj.XXXXXXXX")"
+    jq --arg a "$2" --arg t "$now" '.agent = $a | .updated_at = $t' "$f" > "$tmp"
+    mv -T -- "$tmp" "$f"
+}
+
+# registry_remove_file PROJECT_DIR REL_PATH -- stop tracking a file
+registry_remove_file() {
+    local f; f="$(registry_path "$1")"
+    local now; now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    local tmp; tmp="$(mktemp "$(dirname "$f")/.mkproj.XXXXXXXX")"
+    jq --arg p "$2" --arg t "$now" 'del(.files[$p]) | .updated_at = $t' "$f" > "$tmp"
+    mv -T -- "$tmp" "$f"
+}
+
 # registry_touch_updated PROJECT_DIR
 registry_touch_updated() {
     local f; f="$(registry_path "$1")"
@@ -98,11 +130,12 @@ registry_all_files() {
 # Creates .mkproj by computing hashes from files currently on disk.
 registry_stamp_from_disk() {
     local project_dir="$1"
-    registry_create "$project_dir" "$MKPROJ_VERSION" '["adopted"]'
+    registry_create "$project_dir" "$MKPROJ_VERSION" '["adopted"]' "${PROJECT_AGENT:-}"
     local tpl_file rel tpl_hash disk_hash tier
     while IFS= read -r -d '' tpl_file; do
         rel="$(template_to_project_path "$tpl_file")"
         [[ -n "$rel" ]] || continue
+        agent_allows "$rel" "${PROJECT_AGENT:-none}" || continue
         [[ -f "$project_dir/$rel" ]] || continue
         tpl_hash="$(sha256sum "$tpl_file" | cut -d' ' -f1)"
         disk_hash="$(sha256sum "$project_dir/$rel" | cut -d' ' -f1)"

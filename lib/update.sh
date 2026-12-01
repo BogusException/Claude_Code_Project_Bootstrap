@@ -35,7 +35,7 @@ file_tier() {
 #   skip_unchanged | auto_update | skip_user_edit
 #   conflict | conflict_directive
 #   skip_deleted | skip_deleted_optional | skip_deleted_infra | skip_deleted_directive
-#   new_file | untracked
+#   new_file | untracked | overwrite_default
 file_update_decision() {
     local project_dir="$1" rel="$2"
     local disk_path="$project_dir/$rel"
@@ -49,6 +49,13 @@ file_update_decision() {
             infrastructure) printf 'skip_deleted_infra\n' ;;
             *)              printf 'skip_deleted_optional\n' ;;
         esac
+        return
+    fi
+
+    # TODO-C: a file that still equals an OLDER template default holds no user
+    # work. Overwrite it with the current default whatever its tier or status.
+    if file_matches_old_default "$project_dir" "$rel"; then
+        printf 'overwrite_default\n'
         return
     fi
 
@@ -199,6 +206,14 @@ _handle_update_decision() {
             log "  updating: $rel"
             apply_template_file "$project_dir" "$rel" ;;
 
+        overwrite_default)
+            if [[ "${SAFE_MODE:-false}" == true && "$tier" != "infrastructure" ]]; then
+                [[ "$VERBOSE" == true ]] && log "  skipped (safe-mode, tier=$tier): $rel"
+                return 0
+            fi
+            log "  overwriting old template default: $rel"
+            apply_template_file "$project_dir" "$rel" ;;
+
         skip_user_edit)
             [[ "$VERBOSE" == true ]] && log "  kept (user edits): $rel" ;;
 
@@ -283,26 +298,33 @@ update_project() {
     local project_dir="$1"
     local had_conflict=false stopped=false
 
+    if ! registry_exists "$project_dir" && ! _is_claude_project "$project_dir"; then
+        err "$project_dir is not a mkproj project."
+        return 1
+    fi
+
+    # TODO-D: the agent gates the managed file set. Resolve it before any write.
+    resolve_agent "$project_dir" || return 1
+    local agent="$PROJECT_AGENT"
+
     if ! registry_exists "$project_dir"; then
-        if _is_claude_project "$project_dir"; then
-            log "  stamping $project_dir (no .mkproj found)"
-            registry_stamp_from_disk "$project_dir"
-        else
-            err "$project_dir is not a mkproj project."
-            return 1
-        fi
+        log "  stamping $project_dir (no .mkproj found)"
+        registry_stamp_from_disk "$project_dir"
     fi
 
     local all_template_files=()
     while IFS= read -r -d '' f; do
         local rel; rel="$(template_to_project_path "$f")"
         [[ -n "$rel" ]] || continue
+        agent_allows "$rel" "$agent" || continue
         all_template_files+=("$rel")
     done < <(find "$TEMPLATES_DIR" -type f \( \
         ! -path "*/backups/*" ! -name "*.bak" \
         ! -name ".mkproj-manifest.json" \
         \) -print0)
-    all_template_files+=(".claude/settings.json")
+    if agent_allows ".claude/settings.json" "$agent"; then
+        all_template_files+=(".claude/settings.json")
+    fi
 
     local directive_issues=0
     for rel in "${all_template_files[@]}"; do
@@ -340,16 +362,20 @@ check_project() {
         return 2
     fi
 
+    local agent; agent="$(registry_agent "$project_dir")"
     local all_template_files=()
     while IFS= read -r -d '' f; do
         local rel; rel="$(template_to_project_path "$f")"
         [[ -n "$rel" ]] || continue
+        agent_allows "$rel" "${agent:-none}" || continue
         all_template_files+=("$rel")
     done < <(find "$TEMPLATES_DIR" -type f \( \
         ! -path "*/backups/*" ! -name "*.bak" \
         ! -name ".mkproj-manifest.json" \
         \) -print0)
-    all_template_files+=(".claude/settings.json")
+    if agent_allows ".claude/settings.json" "${agent:-none}"; then
+        all_template_files+=(".claude/settings.json")
+    fi
 
     for rel in "${all_template_files[@]}"; do
         local decision; decision="$(file_update_decision "$project_dir" "$rel")"
@@ -369,7 +395,7 @@ check_project() {
                     warn "  [WARNING] $rel -- infrastructure conflict"
                     (( warnings++ )) || true
                 fi ;;
-            skip_deleted_optional|skip_unchanged|skip_user_edit|auto_update|new_file|untracked)
+            skip_deleted_optional|skip_unchanged|skip_user_edit|auto_update|new_file|untracked|overwrite_default)
                 [[ "$VERBOSE" == true ]] && log "  [ok]      $rel ($decision)" ;;
         esac
     done
@@ -416,16 +442,20 @@ generate_report() {
         printf 'Generated: %s  \n\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     } >> "$tmp"
 
+    local agent; agent="$(registry_agent "$project_dir")"
     local all_template_files=()
     while IFS= read -r -d '' f; do
         local rel; rel="$(template_to_project_path "$f")"
         [[ -n "$rel" ]] || continue
+        agent_allows "$rel" "${agent:-none}" || continue
         all_template_files+=("$rel")
     done < <(find "$TEMPLATES_DIR" -type f \( \
         ! -path "*/backups/*" ! -name "*.bak" \
         ! -name ".mkproj-manifest.json" \
         \) -print0)
-    all_template_files+=(".claude/settings.json")
+    if agent_allows ".claude/settings.json" "${agent:-none}"; then
+        all_template_files+=(".claude/settings.json")
+    fi
 
     local issue_count=0
     for rel in "${all_template_files[@]}"; do
@@ -491,10 +521,12 @@ restore_infra() {
         return 1
     fi
 
+    local agent; agent="$(registry_agent "$project_dir")"
     local all_template_files=()
     while IFS= read -r -d '' f; do
         local rel; rel="$(template_to_project_path "$f")"
         [[ -n "$rel" ]] || continue
+        agent_allows "$rel" "${agent:-none}" || continue
         all_template_files+=("$rel")
     done < <(find "$TEMPLATES_DIR" -type f \( \
         ! -path "*/backups/*" ! -name "*.bak" \
@@ -554,7 +586,7 @@ list_tiers() {
         local decision; decision="$(file_update_decision "$project_dir" "$rel")"
         local display_status="$status"
         case "$decision" in
-            auto_update)              display_status="needs-update" ;;
+            auto_update|overwrite_default) display_status="needs-update" ;;
             conflict|conflict_directive) display_status="conflict" ;;
             skip_deleted_*)           display_status="deleted" ;;
             skip_unchanged)           display_status="ok" ;;
@@ -594,7 +626,10 @@ scan_projects() {
 # adopt_project PROJECT_DIR
 adopt_project() {
     local project_dir="$1"
-    registry_create "$project_dir" "$MKPROJ_VERSION" '["adopted"]'
+    # TODO-D: resolve the agent before writing anything; fails when unset and
+    # there is no terminal to ask on.
+    resolve_agent "$project_dir" || return 1
+    registry_create "$project_dir" "$MKPROJ_VERSION" '["adopted"]' "$PROJECT_AGENT"
 
     local gitignore="$project_dir/.gitignore"
     local guard_lines=(
@@ -612,6 +647,7 @@ adopt_project() {
     # project. (G-011, TODO-D)
     local tmpl_dir="$TEMPLATES_DIR/claude-code/project"
     for f in CLAUDE.md AGENTS.md; do
+        agent_allows "$f" "$PROJECT_AGENT" || continue
         if [[ -f "$project_dir/$f" && -f "$tmpl_dir/$f" ]]; then
             registry_set_file "$project_dir" "$f" \
                 "$(sha256sum "$tmpl_dir/$f" | cut -d' ' -f1)" \

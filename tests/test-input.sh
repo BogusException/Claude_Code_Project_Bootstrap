@@ -2,7 +2,11 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 err() { printf '%s\n' "$*" >&2; }
+warn() { printf '%s\n' "$*" >&2; }
 source "$ROOT/lib/input.sh"
+source "$ROOT/lib/registry.sh"
+source "$ROOT/lib/defaults.sh"
+source "$ROOT/lib/agent.sh"
 count=0
 accept() {
     if ! "$@" >/dev/null 2>&1; then
@@ -34,6 +38,19 @@ accept validate_cli_args migrate /tmp/somedir --apply
 accept validate_cli_args migrate /tmp/somedir --porcelain
 accept validate_cli_args migrate /tmp/somedir --apply --porcelain
 reject validate_cli_args status --porcelain
+# dedupe-md (TODO-B): command word and legacy form, optional DIR, optional --apply
+accept validate_cli_args dedupe-md
+accept validate_cli_args dedupe-md /tmp/somedir
+accept validate_cli_args dedupe-md /tmp/somedir --apply
+accept validate_cli_args --dedupe-md /tmp/somedir --agent=claude
+reject validate_cli_args dedupe-md one two
+reject validate_cli_args dedupe-md --porcelain
+reject validate_cli_args dedupe-md --force-file x
+reject validate_cli_args dedupe-md --agent=unknown
+reject validate_cli_args dedupe-md --update
+reject validate_cli_args scan --apply
+reject validate_cli_args status /tmp/somedir --apply
+reject validate_cli_args update --apply
 reject validate_cli_args scan --porcelain
 reject validate_cli_args ""
 reject validate_cli_args --unknown
@@ -165,5 +182,47 @@ ver_after="$(jq -r '.mkproj_version' "$migrate_tmp/.mkproj")"
 [[ "$ver_after" == "$migrated_ver" ]] || { err "FAIL: migrate re-ran on already-v3 manifest"; exit 1; }
 count=$((count + 1))
 rm -rf "$migrate_tmp"
+
+# agent gating (TODO-D): which paths each agent installs
+for rel in CLAUDE.md .claude/hooks/notify.sh .claude/rules/security.md .claude/settings.json README.md; do
+    accept agent_allows "$rel" claude
+    accept agent_allows "$rel" none
+done
+for rel in AGENTS.md README.md .githooks/pre-commit docs/install.md; do accept agent_allows "$rel" codex; done
+for rel in CLAUDE.md .claude/hooks/notify.sh .claude/rules/security.md .claude/skills/audit.md .claude/settings.json .claude/protected-branches; do
+    reject agent_allows "$rel" codex
+done
+reject agent_allows AGENTS.md claude
+accept agent_allows AGENTS.md none
+accept agent_allows CLAUDE.md none
+accept agent_allows CLAUDE.md ""
+# crc32 matches zlib: crc32("123456789") = cbf43926
+[[ "$(printf '123456789' | crc32_stdin)" == cbf43926 ]] || { err "FAIL: crc32_stdin"; exit 1; }
+count=$((count + 1))
+# resolve_agent: persisted value wins; unset without a terminal fails and never reads input
+agent_tmp="$(mktemp -d)"
+registry_create "$agent_tmp" 3.2.3 '[]' codex
+YES_MODE=false; LAUNCH_AGENT=ask
+accept resolve_agent "$agent_tmp"
+[[ "$PROJECT_AGENT" == codex ]] || { err "FAIL: persisted agent not used"; exit 1; }
+count=$((count + 1))
+LAUNCH_AGENT=claude
+accept resolve_agent "$agent_tmp"
+[[ "$PROJECT_AGENT" == claude && "$(registry_agent "$agent_tmp")" == claude ]] || { err "FAIL: --agent did not override and persist"; exit 1; }
+count=$((count + 1))
+registry_create "$agent_tmp" 3.2.3 '[]'
+LAUNCH_AGENT=ask
+_stdin_is_interactive() { return 1; }
+reject resolve_agent "$agent_tmp"
+YES_MODE=true
+_stdin_is_interactive() { return 0; }
+reject resolve_agent "$agent_tmp"
+YES_MODE=false
+accept resolve_agent "$agent_tmp" <<< "2"
+[[ "$PROJECT_AGENT" == codex && "$(registry_agent "$agent_tmp")" == codex ]] || { err "FAIL: prompt answer not persisted"; exit 1; }
+count=$((count + 1))
+registry_create "$agent_tmp" 3.2.3 '[]'
+reject resolve_agent "$agent_tmp" < /dev/null
+rm -rf "$agent_tmp"
 
 printf 'PASS: %s input, boundary, EOF, and no-side-effect checks\n' "$count"

@@ -32,6 +32,9 @@ source "$BOOTSTRAP_DIR/lib/input.sh"
 source "$BOOTSTRAP_DIR/lib/runtime.sh"
 source "$BOOTSTRAP_DIR/lib/registry.sh"
 source "$BOOTSTRAP_DIR/lib/update.sh"
+source "$BOOTSTRAP_DIR/lib/defaults.sh"
+source "$BOOTSTRAP_DIR/lib/agent.sh"
+source "$BOOTSTRAP_DIR/lib/dedupe.sh"
 CREATED_FILES=()
 TEST_ROOT=""
 TEST_PARENT=""
@@ -60,6 +63,7 @@ SYNOPSIS
        mkproj pending [DIR]
        mkproj adopt   [NAME]
        mkproj migrate [DIR] [--apply]
+       mkproj dedupe-md [DIR] [--apply]
        mkproj preview [--no-global] [--agent=claude|codex|none] [NAME]
        mkproj diagnose [NAME]
        mkproj test
@@ -108,7 +112,13 @@ OPTIONS
               hooks. Useful when running in CI or on shared machines.
 
        --agent=claude|codex|none
-              Choose which agent to launch after setup. Default: ask.
+              Choose the agent for the project. Default: ask. The choice gates
+              what mkproj installs and manages, and is stored as "agent" in
+              .mkproj. claude: CLAUDE.md and .claude/ (no AGENTS.md). codex:
+              AGENTS.md (no CLAUDE.md, no Claude hooks, rules, skills or
+              settings.json). none: everything. With update, scan or adopt the
+              stored value is used; if none is stored, mkproj asks, or fails
+              when there is no terminal (pass --agent=X to answer it).
 
        --keybindings
               Install ~/.claude/keybindings.json from the bundled template.
@@ -218,6 +228,16 @@ MODES
               to stamp tier fields, refresh unchanged template hashes, and bump
               the stored mkproj_version. Never touches project files -- only
               .mkproj changes.
+
+       dedupe-md [DIR] [--apply]
+              Find the vestigial one of CLAUDE.md / AGENTS.md. If only one
+              differs from every known template default, the other is
+              removable. If both are defaults, the stored agent decides; with
+              no agent stored nothing is removable. Dry-run by default.
+              --apply logs each action to
+              responses/internal/migration-changelog-<project>.txt, then backs
+              the file up in backups/ (verified copy), then deletes it. Symlinked
+              files are never touched.
 
        preview [--no-global] [--agent=claude|codex|none] [NAME]
               Show what would be created or changed without writing anything.
@@ -340,7 +360,7 @@ initialize() {
     if [[ "$MODE" == scan || "$MODE" == status || "$MODE" == pending || \
           "$MODE" == check || "$MODE" == safe-update || "$MODE" == report || \
           "$MODE" == restore-infra || "$MODE" == list-tiers || \
-          "$MODE" == migrate ]]; then
+          "$MODE" == migrate || "$MODE" == dedupe-md ]]; then
         # For single-project maintenance modes, resolve PROJECT_DIR from SCAN_DIR
         # so we can read .mkproj and set TEMPLATE_DIR. TEMPLATE_DIR must be set
         # before template_to_project_path and project_to_template_path are called,
@@ -590,6 +610,7 @@ install_project_tree() {
             mkdir -p "$PROJECT_DIR/$(dirname "$rel_dst")"
             continue
         fi
+        agent_allows "$rel_dst" "$(install_agent)" || continue
         local dst="$PROJECT_DIR/$rel_dst"
         if [[ -f "$dst" ]]; then log "  exists — $rel_dst"; continue; fi
         mkdir -p "$(dirname "$dst")"
@@ -606,6 +627,10 @@ install_claude_tree() {
     local tree="$TEMPLATE_DIR/claude"
     [[ -d "$tree" ]] || { err "Template claude tree not found: $tree"; return 1; }
     mkdir -p "$PROJECT_DIR/.claude"
+    if [[ "$(install_agent)" == codex ]]; then
+        log "  agent=codex: Claude hooks, rules and skills not installed"
+        return 0
+    fi
     while IFS= read -r -d '' src; do
         local rel="${src#$tree/}"
         if [[ "$(basename "$src")" == ".gitkeep" ]]; then
@@ -649,6 +674,12 @@ phase5_claude_config() {
     log "=== Phase 5: Claude Code config ==="
 
     install_claude_tree
+
+    # Claude-only config is skipped for a codex project (see lib/agent.sh)
+    if [[ "$(install_agent)" == codex ]]; then
+        log "  agent=codex: settings.json and protected-branches not generated"
+        return 0
+    fi
 
     # Disable branch protection by default (single-developer workflow)
     if [[ ! -f "$PROJECT_DIR/.claude/protected-branches" ]]; then
@@ -882,7 +913,7 @@ BASHRC
 
 write_registry_initial() {
     local components='["core","venv","docs","tasks","hooks","rules","settings"]'
-    registry_create "$PROJECT_DIR" "$MKPROJ_VERSION" "$components"
+    registry_create "$PROJECT_DIR" "$MKPROJ_VERSION" "$components" "$(install_agent)"
     local tpl_file rel tpl_hash disk_hash tier
     while IFS= read -r -d '' tpl_file; do
         rel="$(template_to_project_path "$tpl_file")"
@@ -931,10 +962,14 @@ phase9_verify() {
     log "=== Phase 9: Verify ==="
 
     local file
+    local agent; agent="$(install_agent)"
     for file in CLAUDE.md AGENTS.md .gitignore .gitattributes .claude/settings.json; do
+        agent_allows "$file" "$agent" || continue
         [[ -f "$PROJECT_DIR/$file" ]] || { err "Required file missing: $file"; return 1; }
     done
-    jq empty "$PROJECT_DIR/.claude/settings.json"
+    if agent_allows .claude/settings.json "$agent"; then
+        jq empty "$PROJECT_DIR/.claude/settings.json"
+    fi
     verify_privacy_rules
     [[ -x "$PROJECT_DIR/.venv/bin/python" ]] || { err "Project venv is not executable."; return 1; }
     "$PROJECT_DIR/.venv/bin/python" -c 'import pathlib,sys; sys.exit(pathlib.Path(sys.prefix).resolve()!=pathlib.Path(sys.argv[1]).resolve())' "$PROJECT_DIR/.venv"
@@ -1333,11 +1368,13 @@ run_status_mode() {
         local inst_ver changes
         inst_ver="$(registry_read "$d" '.mkproj_version // "?"')"
         changes=0
+        local st_agent; st_agent="$(registry_agent "$d")"
         while IFS= read -r -d '' f; do
             local rel; rel="$(template_to_project_path "$f")"
             [[ -n "$rel" ]] || continue
+            agent_allows "$rel" "${st_agent:-none}" || continue
             local dec; dec="$(file_update_decision "$d" "$rel")"
-            [[ "$dec" == "auto_update" || "$dec" == "conflict" ]] && (( changes++ )) || true
+            [[ "$dec" == "auto_update" || "$dec" == "conflict" || "$dec" == "overwrite_default" ]] && (( changes++ )) || true
         done < <(find "$TEMPLATES_DIR" -type f \( ! -path "*/backups/*" ! -name "*.bak" ! -name ".mkproj-manifest.json" \) -print0)
         (( changes > 0 )) && exit_code=2 || true
         local status_str
@@ -1400,6 +1437,12 @@ run_migrate_mode() {
     # exit 1 means "diffs found" (not an error); exit 0 means all unchanged.
     # Propagate as the script's own exit code without triggering the error trap.
     migrate_project "$target" "${migrate_flags[@]}" || exit $?
+}
+
+run_dedupe_md_mode() {
+    local target="$PROJECT_DIR"
+    [[ -d "$target" ]] || { err "Not a directory: $target"; return 1; }
+    dedupe_md "$target" "$MIGRATE_APPLY"
 }
 
 run_adopt_mode() {
@@ -1489,6 +1532,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         # dispatches here. PROJECT_DIR was already set by initialize. (G-010)
         adopt)           run_adopt_mode ;;
         migrate)         run_migrate_mode ;;
+        dedupe-md)       run_dedupe_md_mode ;;
         *)               main ;;
     esac
 fi

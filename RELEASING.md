@@ -7,6 +7,7 @@ Run through this before calling `release.sh`.
 - [ ] All tasks in `tasks/todo.md` for this version are checked off
 - [ ] `MKPROJ_VERSION` in `bootstrap.sh` matches the intended release version
 - [ ] `CHANGELOG.md` has a `## [VERSION] - DATE` section with accurate notes
+- [ ] `bash scripts/record-default-crcs.sh` was run after the template files were final, and `templates/.default-crcs.json` is committed (it records this release's template CRCs so later versions can overwrite them silently)
 - [ ] No uncommitted changes (`git status` is clean except untracked private files)
 - [ ] The tag does not already exist (`git tag | grep vVERSION`)
 
