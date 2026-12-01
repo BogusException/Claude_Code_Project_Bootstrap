@@ -15,6 +15,7 @@ SETUP_LOCAL_REPO=false
 BARE_REPO=""
 SAFE_MODE=false
 MIGRATE_APPLY=false
+PRIVACY_SCAN=false
 CHECK_MODE=false
 REPORT_MODE=false
 FORCE_FILE=""
@@ -32,6 +33,7 @@ source "$BOOTSTRAP_DIR/lib/input.sh"
 source "$BOOTSTRAP_DIR/lib/runtime.sh"
 source "$BOOTSTRAP_DIR/lib/registry.sh"
 source "$BOOTSTRAP_DIR/lib/update.sh"
+source "$BOOTSTRAP_DIR/lib/privacy.sh"
 CREATED_FILES=()
 TEST_ROOT=""
 TEST_PARENT=""
@@ -56,6 +58,7 @@ SYNOPSIS
        mkproj restore [DIR]
        mkproj tiers   [DIR]
        mkproj scan    [DIR]
+       mkproj scan    --privacy [DIR]
        mkproj status  [DIR]
        mkproj pending [DIR]
        mkproj adopt   [NAME]
@@ -188,6 +191,12 @@ MODES
               Print a table of all tracked files with their tier, current
               status, and last-updated timestamp.
 
+       scan --privacy [DIR]
+              Read-only privacy sweep. Greps every tracked file in each managed
+              project under DIR for the patterns in that project's
+              .claude/private-identifiers.txt. Prints file:line per hit and
+              never prints the matched text. Exit 0 if clean, 2 if any hit.
+
        scan [DIR]
               Recursively find and update all mkproj projects under DIR.
               DIR defaults to the current directory. Skips .git/, .venv/,
@@ -257,7 +266,7 @@ FILES
 EXIT STATUS
        0      Success.
        1      Error or warnings found (--check found warnings only).
-       2      --status, --scan, or --check found errors or projects with
+       2      --status, --scan --privacy, or --check found errors or projects with
               pending updates or unresolved conflicts.
 
 ENVIRONMENT
@@ -1476,7 +1485,12 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         dry-run)         dry_run ;;
         # Maintenance modes: dispatched here so they skip phase1_preflight.
         # (G-003 Bug B: preflight read $PROJECT_NAME which is unset for these.)
-        scan)            run_scan_mode ;;
+        scan)
+            if [[ "$PRIVACY_SCAN" == true ]]; then
+                run_privacy_scan_mode || exit $?
+            else
+                run_scan_mode
+            fi ;;
         check)           run_check_mode ;;
         status)          run_status_mode || exit $? ;;
         pending)         run_pending_mode ;;
