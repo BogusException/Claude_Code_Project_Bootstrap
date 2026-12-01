@@ -10,10 +10,10 @@ Method (permanent): beastie is a client. `mkproj` runs from the `~/Apps/project-
 
 ## Next up (recommended order)
 
-- [ ] Fix the mempalace hooks (exit 127, SessionStart 5s timeout) and the MCP connection.
-- [ ] `mkproj dedupe-md` dry-run on the 25 managed projects, review, then `--apply`.
-- [ ] `mkproj reap` dry-run, review, then `--apply`.
-- [ ] `mkproj rename-prefix` dry-run, review, then `--apply` (last: touches venvs and remotes).
+- [ ] **Public cutover** (needs your yes): `git remote add public <github url>`, drop the GitHub push URL from origin, run `scripts/publish-public.sh` once. Public history still holds the old dev files unless you also want a fresh-history force push.
+- [ ] `mkproj dedupe-md --apply` on the 10 projects with a removable AGENTS.md (cc-accelo, cc-statusline, claude_skills, cx-goldmine, cx-todolist, gmail_incremental, model_router, ollama, pfsense_wazuh, syncro). mktg_leads needs `--agent=` first. wazuh-lab: hand review.
+- [ ] `mkproj rename-prefix`: 39 proposed, 24 blocked by dirty trees, 5 by invalid new names. Review cx-goldmine and cx-todolist (proposed cx- to cc-) before any apply.
+- [ ] `mkproj reap`: dry run found nothing to remove.
 - [ ] Known gaps: `rename-prefix` has no rollback on mid-rename failure (untested); `mkproj update DIR` still asks preflight questions; `docs/governance.md` and `HOOK-LATENCY-FIX.md` timeouts not updated; privacy-sweep workflow has not run on GitHub yet.
 
 ## Needs a human at the keyboard (tooling exists, the run does not)
@@ -27,12 +27,9 @@ These change other projects. Each needs per-project review or confirmation by de
 - [ ] **Run `mkproj update`** to push the pending template_changed files into migrated projects.
 - [ ] **Run the TODO-B, TODO-A, TODO-E sweeps** with `--apply` once the dry-run output looks right.
 
-## Next
-
-- [ ] **Public/dev split.** Public GitHub repo holds only the files a user needs to install and run. `~/Repositories/project-bootstrap.git` stays the full dev repo. Decide the file set, then publish from a filtered tree.
-
 ## Done
 
+- **v3.3.1**: `diagnose --hooks` honors each hook's own timeout; `--test` works without tests/; `public-files.txt` and `scripts/publish-public.sh` (public/dev split tooling, not yet switched on). Mempalace hooks use an absolute path.
 - **v3.3.0**: `scan --privacy` + CI workflow, `diagnose --hooks` + hook timeout config, agent-choice filter, old-default overwrite, `dedupe-md`, `reap`, `rename-prefix`. 325 input checks, 65 reliability tests pass. Client updated.
 - **v3.2.3**: pre-commit and pre-push guards now block force-added ignored files (`check-ignore --no-index`); reliability tests updated to the v3 layout, 28 of 28 pass.
 - **v3.2.2**: false "failed in phase initialize" on a clean clone; template menu printed to stderr; `mkproj --test` checks the tree under test. Installed from a clone into `~/Apps/project-bootstrap`.
