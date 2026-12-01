@@ -8,12 +8,13 @@ Method (permanent): beastie is a client. `mkproj` runs from the `~/Apps/project-
 
 ---
 
-## In progress (built in isolated worktrees, merged as v3.3.0)
+## Next up (recommended order)
 
-- [ ] `mkproj scan --privacy` and the CI privacy-sweep workflow
-- [ ] `mkproj diagnose` hook diagnostic and hook timeouts in a config file
-- [ ] TODO-C overwrite-old-default policy, TODO-D agent-choice filter, TODO-B dual-MD cleanup (`dedupe-md`)
-- [ ] TODO-E `mkproj reap` and TODO-A `mkproj rename-prefix`
+- [ ] Fix the mempalace hooks (exit 127, SessionStart 5s timeout) and the MCP connection.
+- [ ] `mkproj dedupe-md` dry-run on the 25 managed projects, review, then `--apply`.
+- [ ] `mkproj reap` dry-run, review, then `--apply`.
+- [ ] `mkproj rename-prefix` dry-run, review, then `--apply` (last: touches venvs and remotes).
+- [ ] Known gaps: `rename-prefix` has no rollback on mid-rename failure (untested); `mkproj update DIR` still asks preflight questions; `docs/governance.md` and `HOOK-LATENCY-FIX.md` timeouts not updated; privacy-sweep workflow has not run on GitHub yet.
 
 ## Needs a human at the keyboard (tooling exists, the run does not)
 
@@ -32,6 +33,7 @@ These change other projects. Each needs per-project review or confirmation by de
 
 ## Done
 
+- **v3.3.0**: `scan --privacy` + CI workflow, `diagnose --hooks` + hook timeout config, agent-choice filter, old-default overwrite, `dedupe-md`, `reap`, `rename-prefix`. 325 input checks, 65 reliability tests pass. Client updated.
 - **v3.2.3**: pre-commit and pre-push guards now block force-added ignored files (`check-ignore --no-index`); reliability tests updated to the v3 layout, 28 of 28 pass.
 - **v3.2.2**: false "failed in phase initialize" on a clean clone; template menu printed to stderr; `mkproj --test` checks the tree under test. Installed from a clone into `~/Apps/project-bootstrap`.
 - **v3.2.1**: scan error fixes, `migrate --porcelain`, nested project detection. 8 pre-v3 projects migrated.
