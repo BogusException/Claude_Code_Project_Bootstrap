@@ -173,4 +173,51 @@ ver_after="$(jq -r '.mkproj_version' "$migrate_tmp/.mkproj")"
 count=$((count + 1))
 rm -rf "$migrate_tmp"
 
+# diagnose --hooks argument handling
+accept validate_cli_args diagnose --hooks
+accept validate_cli_args diagnose --hooks /tmp/settings.json
+accept validate_cli_args --doctor --hooks
+reject validate_cli_args --hooks
+reject validate_cli_args scan --hooks
+reject validate_cli_args diagnose --hooks one two
+reject validate_cli_args diagnose --hooks --agent=none
+
+# config parser: accept good values, fall back on bad ones without sourcing
+source "$ROOT/lib/config.sh"
+cfg_tmp="$(mktemp -d)"
+cfg_is() {
+    local actual
+    actual="$(cfg_get "$1" 2>/dev/null)" || return 1
+    [[ "$actual" == "$2" ]]
+}
+cfg_with() {
+    # $1 = file body; $2 = key; $3 = expected value
+    printf '%b' "$1" > "$cfg_tmp/config"
+    local MKPROJ_CONFIG="$cfg_tmp/config"
+    mkproj_config_load 2>/dev/null
+    cfg_is "$2" "$3"
+}
+MKPROJ_CONFIG="$cfg_tmp/absent" mkproj_config_load
+for pair in HOOK_TIMEOUT_GUARD=10 HOOK_TIMEOUT_AUTO_TEST=30 HOOK_TIMEOUT_FORMAT=10 HOOK_TIMEOUT_SESSION_START=10 \
+            HOOK_TIMEOUT_NOTIFY=10 HOOK_TIMEOUT_SAVE_RESPONSE=30 HOOK_TIMEOUT_AUTO_COMMIT=30 \
+            HOOK_TIMEOUT_GLOBAL_SKILL_IMPORT=15 DIAGNOSE_HOOK_TIMEOUT=5; do
+    accept cfg_is "${pair%%=*}" "${pair#*=}"
+done
+accept cfg_with 'HOOK_TIMEOUT_GUARD=20\n' HOOK_TIMEOUT_GUARD 20
+accept cfg_with '# c\n\n  HOOK_TIMEOUT_GUARD = 600  \n' HOOK_TIMEOUT_GUARD 600
+accept cfg_with 'HOOK_TIMEOUT_GUARD=1\r\n' HOOK_TIMEOUT_GUARD 1
+accept cfg_with 'HOOK_TIMEOUT_GUARD=007\n' HOOK_TIMEOUT_GUARD 7
+for bad in 0 601 -5 abc 1.5 '$(touch\\ cfg_marker)' '10;touch cfg_marker' ''; do
+    accept cfg_with "HOOK_TIMEOUT_GUARD=$bad\n" HOOK_TIMEOUT_GUARD 10
+    reject cfg_with "HOOK_TIMEOUT_GUARD=$bad\n" HOOK_TIMEOUT_GUARD 99
+done
+accept cfg_with 'NOT_A_KEY=5\n' HOOK_TIMEOUT_GUARD 10
+accept cfg_with 'hook_timeout_guard=5\n' HOOK_TIMEOUT_GUARD 10
+accept cfg_with 'garbage line\n' HOOK_TIMEOUT_GUARD 10
+reject cfg_get NOT_A_KEY
+[[ ! -e cfg_marker && ! -e "$cfg_tmp/cfg_marker" ]] || { err "FAIL: config parser executed a value"; exit 1; }
+count=$((count + 1))
+rm -rf "$cfg_tmp"
+MKPROJ_CFG_LOADED=false
+
 printf 'PASS: %s input, boundary, EOF, and no-side-effect checks\n' "$count"

@@ -30,7 +30,9 @@ warn() { printf "${YELLOW}[bootstrap]${NC} %s\n" "$*"; }
 err()  { printf "${RED}[bootstrap]${NC} %s\n" "$*" >&2; }
 
 source "$BOOTSTRAP_DIR/lib/input.sh"
+source "$BOOTSTRAP_DIR/lib/config.sh"
 source "$BOOTSTRAP_DIR/lib/runtime.sh"
+source "$BOOTSTRAP_DIR/lib/diagnose.sh"
 source "$BOOTSTRAP_DIR/lib/registry.sh"
 source "$BOOTSTRAP_DIR/lib/update.sh"
 source "$BOOTSTRAP_DIR/lib/privacy.sh"
@@ -65,6 +67,7 @@ SYNOPSIS
        mkproj migrate [DIR] [--apply]
        mkproj preview [--no-global] [--agent=claude|codex|none] [NAME]
        mkproj diagnose [NAME]
+       mkproj diagnose --hooks [SETTINGS_JSON]
        mkproj test
        mkproj version
        mkproj help
@@ -231,6 +234,14 @@ MODES
        preview [--no-global] [--agent=claude|codex|none] [NAME]
               Show what would be created or changed without writing anything.
 
+       diagnose --hooks [SETTINGS_JSON]
+              Run every hook command found in a Claude Code settings.json
+              (default $CLAUDE_CONFIG_DIR or ~/.claude, file settings.json)
+              with a hard timeout and a minimal JSON payload on stdin. Print
+              a table of exit code, duration, and owner. Exit 0 if all pass,
+              2 if any fail or time out. Hooks that look mutating are skipped.
+              A path to an existing file works without --hooks.
+
        diagnose [NAME]
               Read-only diagnostics: check environment and project health
               without changing anything. Reports missing dependencies, broken
@@ -395,7 +406,7 @@ initialize() {
     else
         PROJECT_DIR="$PWD"
         PROJECT_NAME="$(basename "$PROJECT_DIR")"
-        if [[ "$MODE" != doctor && "$MODE" != accept ]]; then validate_name "$PROJECT_NAME"; fi
+        if [[ "$MODE" != doctor && "$MODE" != diagnose-hooks && "$MODE" != accept ]]; then validate_name "$PROJECT_NAME"; fi
     fi
     validate_project_path "$PROJECT_DIR"
     # Resolve template (skip for modes that don't create a project)
@@ -677,7 +688,20 @@ phase5_claude_config() {
 }
 
 generate_settings_json() {
-    cat <<'EOF'
+    local t_guard t_auto_test t_format t_session t_notify t_save t_commit
+    t_guard="$(cfg_get HOOK_TIMEOUT_GUARD)"
+    t_auto_test="$(cfg_get HOOK_TIMEOUT_AUTO_TEST)"
+    t_format="$(cfg_get HOOK_TIMEOUT_FORMAT)"
+    t_session="$(cfg_get HOOK_TIMEOUT_SESSION_START)"
+    t_notify="$(cfg_get HOOK_TIMEOUT_NOTIFY)"
+    t_save="$(cfg_get HOOK_TIMEOUT_SAVE_RESPONSE)"
+    t_commit="$(cfg_get HOOK_TIMEOUT_AUTO_COMMIT)"
+    # Quoted heredoc keeps $CLAUDE_PROJECT_DIR literal; placeholders are
+    # replaced with validated integers from the user config (default = old values).
+    cat <<'EOF' | sed -e "s/@@GUARD@@/$t_guard/g" -e "s/@@AUTO_TEST@@/$t_auto_test/g" \
+        -e "s/@@FORMAT@@/$t_format/g" -e "s/@@SESSION_START@@/$t_session/g" \
+        -e "s/@@NOTIFY@@/$t_notify/g" -e "s/@@SAVE_RESPONSE@@/$t_save/g" \
+        -e "s/@@AUTO_COMMIT@@/$t_commit/g"
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
@@ -725,15 +749,15 @@ generate_settings_json() {
       {
         "matcher": "Edit|Write",
         "hooks": [
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/protect-files.sh",        "timeout": 10, "statusMessage": "Checking file protections..."},
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/warn-large-files.sh",     "timeout": 10, "statusMessage": "Checking for build artifacts..."},
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/scan-secrets.sh",         "timeout": 10, "statusMessage": "Scanning for secrets..."}
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/protect-files.sh",        "timeout": @@GUARD@@, "statusMessage": "Checking file protections..."},
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/warn-large-files.sh",     "timeout": @@GUARD@@, "statusMessage": "Checking for build artifacts..."},
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/scan-secrets.sh",         "timeout": @@GUARD@@, "statusMessage": "Scanning for secrets..."}
         ]
       },
       {
         "matcher": "Bash",
         "hooks": [
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/block-dangerous-commands.sh", "timeout": 10, "statusMessage": "Checking command safety..."}
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/block-dangerous-commands.sh", "timeout": @@GUARD@@, "statusMessage": "Checking command safety..."}
         ]
       }
     ],
@@ -741,8 +765,8 @@ generate_settings_json() {
       {
         "matcher": "Edit|Write",
         "hooks": [
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/auto-test.sh",            "timeout": 30, "statusMessage": "Running tests..."},
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/format-on-save.sh",       "timeout": 10, "statusMessage": "Formatting..."}
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/auto-test.sh",            "timeout": @@AUTO_TEST@@, "statusMessage": "Running tests..."},
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/format-on-save.sh",       "timeout": @@FORMAT@@, "statusMessage": "Formatting..."}
         ]
       }
     ],
@@ -750,7 +774,7 @@ generate_settings_json() {
       {
         "matcher": "",
         "hooks": [
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh",        "timeout": 10, "statusMessage": "Loading project context..."}
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh",        "timeout": @@SESSION_START@@, "statusMessage": "Loading project context..."}
         ]
       }
     ],
@@ -758,7 +782,7 @@ generate_settings_json() {
       {
         "matcher": "",
         "hooks": [
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/notify.sh",               "timeout": 10}
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/notify.sh",               "timeout": @@NOTIFY@@}
         ]
       }
     ],
@@ -766,8 +790,8 @@ generate_settings_json() {
       {
         "matcher": "",
         "hooks": [
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/save-response.sh",        "timeout": 30, "statusMessage": "Saving response..."},
-          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/auto-commit.sh",          "timeout": 30, "statusMessage": "Auto-committing changes..."}
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/save-response.sh",        "timeout": @@SAVE_RESPONSE@@, "statusMessage": "Saving response..."},
+          {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/auto-commit.sh",          "timeout": @@AUTO_COMMIT@@, "statusMessage": "Auto-committing changes..."}
         ]
       }
     ]
@@ -807,7 +831,9 @@ phase7_global() {
     if [[ -f "$settings" ]]; then
         jq empty "$settings"
         if ! jq -e '.hooks.PostToolUse[]? | select(.matcher == "Skill") | .hooks[]? | select(.command | contains("auto-import-skill"))' "$settings" >/dev/null; then
-            content="$(jq '.hooks.PostToolUse += [{"matcher":"Skill","hooks":[{"type":"command","command":"~/.claude/hooks/auto-import-skill.sh","timeout":15,"statusMessage":"Checking skill locality..."}]}]' "$settings")"
+            local skill_timeout
+            skill_timeout="$(cfg_get HOOK_TIMEOUT_GLOBAL_SKILL_IMPORT)"
+            content="$(jq --argjson t "$skill_timeout" '.hooks.PostToolUse += [{"matcher":"Skill","hooks":[{"type":"command","command":"~/.claude/hooks/auto-import-skill.sh","timeout":$t,"statusMessage":"Checking skill locality..."}]}]' "$settings")"
             replace_config "$settings" "$content"$'\n'
         fi
     fi
@@ -1482,6 +1508,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         version)         printf 'mkproj %s\n' "$MKPROJ_VERSION" ;;
         list-templates)  list_templates ;;
         doctor)          doctor ;;
+        diagnose-hooks)  diagnose_hooks; exit $? ;;
         dry-run)         dry_run ;;
         # Maintenance modes: dispatched here so they skip phase1_preflight.
         # (G-003 Bug B: preflight read $PROJECT_NAME which is unset for these.)

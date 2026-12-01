@@ -29,7 +29,8 @@ The full target path is limited to 2048 bytes. Invalid input fails before setup.
 
 Choose one command and at most one project name. Duplicate or unknown
 options fail. `test` and `help` take no additional arguments.
-`diagnose` takes only an optional name. `--agent` accepts exactly claude/codex/none.
+`diagnose` takes only an optional name. `diagnose --hooks [SETTINGS_JSON]` runs every hook
+in a Claude settings file (see config.md). `--agent` accepts exactly claude/codex/none.
 
 ## Non-interactive usage
 

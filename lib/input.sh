@@ -45,6 +45,8 @@ parse_args() {
     FORCE_FILE=""
     ACCEPT_FILE=""
     TEMPLATE_NAME=""
+    HOOKS_FLAG=false
+    HOOKS_SETTINGS=""
     local arg mode_seen=false agent_seen=false next_is_force=false next_is_file=false next_is_template=false
 
     # Accept bare command words as the first arg (e.g. mkproj update DIR).
@@ -127,6 +129,7 @@ parse_args() {
             --apply)         MIGRATE_APPLY=true ;;
             --porcelain)     MIGRATE_PORCELAIN=true ;;
             --privacy)       PRIVACY_SCAN=true ;;
+            --hooks)         HOOKS_FLAG=true ;;
             --force-file)    next_is_force=true ;;
             --file)          next_is_file=true ;;
             --template)      next_is_template=true ;;
@@ -149,6 +152,16 @@ parse_args() {
     fi
     if [[ "$MODE" == doctor && ( "$agent_seen" == true || "$NO_GLOBAL" == true ) ]]; then
         err "diagnose takes only an optional project name."; return 1
+    fi
+    if [[ "$HOOKS_FLAG" == true && "$MODE" != doctor ]]; then
+        err "--hooks is only valid with diagnose."; return 1
+    fi
+    # diagnose --hooks [SETTINGS_JSON], or diagnose with a path to an existing file.
+    if [[ "$MODE" == doctor && ( "$HOOKS_FLAG" == true || ( "$HAS_PROJECT_ARG" == true && -f "$PROJECT_ARG" ) ) ]]; then
+        MODE=diagnose-hooks
+        HOOKS_SETTINGS="$PROJECT_ARG"
+        PROJECT_ARG=""
+        HAS_PROJECT_ARG=false
     fi
     if [[ -n "$FORCE_FILE" && "$MODE" != update ]]; then
         err "--force-file is only valid with --update."; return 1

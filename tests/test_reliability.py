@@ -473,6 +473,95 @@ cd() {
         self.assertEqual(result.returncode, 0)
         self.assertIn("skipped", result.stdout)
 
+    def hook_fixture(self, commands):
+        cfg=self.base/"claude-cfg"; cfg.mkdir(exist_ok=True)
+        (cfg/"settings.json").write_text(json.dumps({"hooks":{"Stop":[
+            {"hooks":[{"type":"command","command":c} for c in commands]}]}}))
+        return cfg
+
+    def script(self, name, body):
+        path=self.base/name
+        path.write_text("#!/bin/bash\n"+body+"\n"); path.chmod(0o755)
+        return path
+
+    def test_diagnose_hooks_reports_pass_fail_timeout_and_skips_mutating(self):
+        ok=self.script("ok.sh",': "$(cat)"\nexit 0')
+        bad=self.script("bad.sh","exit 3")
+        slow=self.script("slow.sh","sleep 30")
+        victim=self.base/"victim.txt"; victim.write_text("keep")
+        cfg=self.hook_fixture([str(ok),str(bad),str(slow),f"rm {victim}"])
+        conf=self.base/"conf"; conf.write_text("DIAGNOSE_HOOK_TIMEOUT=1\n")
+        result=command("bash",ROOT/"bootstrap.sh","diagnose","--hooks",cfg/"settings.json",
+                       env={"MKPROJ_CONFIG":str(conf)},ok=False)
+        self.assertEqual(result.returncode,2)
+        rows={l.split()[-1]:l for l in result.stdout.splitlines() if "script:" in l or "cmd:" in l}
+        self.assertIn("PASS",rows[str(ok)]); self.assertIn("FAIL(3)",rows[str(bad)])
+        self.assertIn("TIMEOUT",rows[str(slow)]); self.assertIn("SKIPPED",rows[f"{victim}"])
+        self.assertIn("script:slow.sh",rows[str(slow)])
+        self.assertEqual(victim.read_text(),"keep")
+        self.assertIn("4 hook(s) examined",result.stdout)
+
+    def test_diagnose_hooks_all_pass_exits_zero_and_uses_config_dir(self):
+        ok=self.script("ok.sh",': "$(cat)"\nexit 0')
+        cfg=self.hook_fixture([str(ok)])
+        result=command("bash",ROOT/"bootstrap.sh","diagnose","--hooks",
+                       env={"CLAUDE_CONFIG_DIR":str(cfg),"MKPROJ_CONFIG":str(self.base/"none")})
+        self.assertEqual(result.returncode,0)
+        self.assertIn("PASS",result.stdout)
+        # A bare settings path also selects hook mode.
+        again=command("bash",ROOT/"bootstrap.sh","diagnose",cfg/"settings.json",
+                      env={"MKPROJ_CONFIG":str(self.base/"none")})
+        self.assertIn("1 hook(s) examined",again.stdout)
+
+    def test_diagnose_hooks_receives_json_payload_and_attributes_plugin(self):
+        sink=self.base/"stdin.json"
+        hook=self.script("payload.sh",f'cat > {sink}')
+        plugin=self.base/"plugins"/"cache"/"demo-plugin"; plugin.mkdir(parents=True)
+        shutil.copy(hook,plugin/"run.sh")
+        cfg=self.hook_fixture([str(plugin/"run.sh")])
+        result=command("bash",ROOT/"bootstrap.sh","diagnose","--hooks",cfg/"settings.json",
+                       env={"MKPROJ_CONFIG":str(self.base/"none")})
+        self.assertIn("plugin:demo-plugin",result.stdout)
+        self.assertTrue(sink.exists())
+        self.assertEqual(json.loads(sink.read_text())["hook_event_name"],"Stop")
+
+    def test_diagnose_hooks_rejects_missing_or_invalid_settings(self):
+        missing=command("bash",ROOT/"bootstrap.sh","diagnose","--hooks",self.base/"nope.json",ok=False)
+        self.assertEqual(missing.returncode,1)
+        (self.base/"bad.json").write_text("{not json")
+        invalid=command("bash",ROOT/"bootstrap.sh","diagnose","--hooks",self.base/"bad.json",ok=False)
+        self.assertEqual(invalid.returncode,1)
+        self.assertIn("not valid JSON",invalid.stderr)
+
+    def timeouts(self, conf_text):
+        conf=self.base/"conf"
+        if conf_text is not None: conf.write_text(conf_text)
+        out=self.shell('MKPROJ_CONFIG="$1"; generate_settings_json',conf).stdout
+        hooks=json.loads(out)["hooks"]
+        return {Path(h["command"]).name:h["timeout"] for evt in hooks.values() for g in evt for h in g["hooks"]}
+
+    def test_default_hook_timeouts_match_previous_hardcoded_values(self):
+        got=self.timeouts(None)
+        self.assertEqual(got,{"protect-files.sh":10,"warn-large-files.sh":10,"scan-secrets.sh":10,
+            "block-dangerous-commands.sh":10,"auto-test.sh":30,"format-on-save.sh":10,
+            "session-start.sh":10,"notify.sh":10,"save-response.sh":30,"auto-commit.sh":30})
+
+    def test_config_overrides_timeouts_and_bad_values_fall_back(self):
+        got=self.timeouts("HOOK_TIMEOUT_GUARD=25\nHOOK_TIMEOUT_AUTO_COMMIT=99\nHOOK_TIMEOUT_NOTIFY=0\n"
+                          "HOOK_TIMEOUT_FORMAT=$(touch pwned)\nBOGUS=1\n")
+        self.assertEqual(got["protect-files.sh"],25); self.assertEqual(got["block-dangerous-commands.sh"],25)
+        self.assertEqual(got["auto-commit.sh"],99)
+        self.assertEqual(got["notify.sh"],10); self.assertEqual(got["format-on-save.sh"],10)
+        self.assertFalse((ROOT/"pwned").exists()); self.assertFalse(Path("pwned").exists())
+
+    def test_global_skill_hook_timeout_uses_config(self):
+        home=self.base/"home"; (home/".claude").mkdir(parents=True)
+        (home/".claude/settings.json").write_text('{"hooks":{"PostToolUse":[]}}')
+        conf=self.base/"conf"; conf.write_text("HOOK_TIMEOUT_GLOBAL_SKILL_IMPORT=42\n")
+        self.shell('MKPROJ_CONFIG="$2"; TEST_MODE=false; CONFIGURE_GLOBAL=true; phase7_global "$1"',home,conf)
+        timeout=json.loads((home/".claude/settings.json").read_text())["hooks"]["PostToolUse"][0]["hooks"][0]["timeout"]
+        self.assertEqual(timeout,42)
+
 
 if __name__=="__main__":
     unittest.main()
