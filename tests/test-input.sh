@@ -31,6 +31,10 @@ for arg in --help -h --usage --test my_tool; do accept validate_cli_args "$arg";
 accept validate_cli_args migrate
 accept validate_cli_args migrate /tmp/somedir
 accept validate_cli_args migrate /tmp/somedir --apply
+accept validate_cli_args migrate /tmp/somedir --porcelain
+accept validate_cli_args migrate /tmp/somedir --apply --porcelain
+reject validate_cli_args status --porcelain
+reject validate_cli_args scan --porcelain
 reject validate_cli_args ""
 reject validate_cli_args --unknown
 reject validate_cli_args one two
