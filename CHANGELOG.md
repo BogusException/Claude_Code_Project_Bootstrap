@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.3.0] - 2026-12-01
+## [3.3.0] - 2026-12-01 -- CRC32(bootstrap.sh) `891cf584`
 
 ### Added
 - `mkproj scan --privacy [DIR]`: read-only sweep of tracked files in each managed project for patterns in `.claude/private-identifiers.txt`. Prints file:line only, never the match. Exit 0 clean, 2 on hits. `.github/workflows/privacy-sweep.yml` runs it on pull requests (patterns come from the `PRIVATE_IDENTIFIERS` secret).
