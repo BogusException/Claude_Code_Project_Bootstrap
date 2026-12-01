@@ -69,6 +69,7 @@ parse_args() {
             reap)     set -- --reap          "${@:2}" ;;
             rename-prefix) set -- --rename-prefix "${@:2}" ;;
             restore)  set -- --restore-infra "${@:2}" ;;
+            dedupe-md) set -- --dedupe-md    "${@:2}" ;;
             tiers)    set -- --list-tiers    "${@:2}" ;;
             test)     set -- --test          "${@:2}" ;;
             diagnose) set -- --doctor        "${@:2}" ;;
@@ -114,7 +115,7 @@ parse_args() {
         case "$arg" in
             --help|-h|--usage|--test|--doctor|--diagnose|--dry-run|--update|--scan|--status|\
             --pending|--adopt|--migrate|--version|--safe-update|--check|--report|--accept|\
-            --restore-infra|--list-tiers|--list-templates|--reap|--rename-prefix)
+            --restore-infra|--list-tiers|--list-templates|--reap|--rename-prefix|--dedupe-md)
                 [[ "$mode_seen" == false ]] || { err "Choose one command mode."; return 1; }
                 mode_seen=true
                 case "$arg" in
@@ -138,6 +139,7 @@ parse_args() {
                     --migrate)              MODE=migrate ;;
                     --reap)                 MODE=reap ;;
                     --rename-prefix)        MODE=rename-prefix ;;
+                    --dedupe-md)            MODE=dedupe-md ;;
                 esac ;;
             --agent=claude|--agent=codex|--agent=none)
                 [[ "$agent_seen" == false ]] || { err "Duplicate agent option."; return 1; }
@@ -206,6 +208,9 @@ parse_args() {
     if (( ${#EXCLUDE_NAMES[@]} )) && [[ "$MODE" != rename-prefix ]]; then
         err "--exclude is only valid with rename-prefix."; return 1
     fi
+    if [[ "$MIGRATE_APPLY" == true && "$MODE" != migrate && "$MODE" != dedupe-md && "$MODE" != reap && "$MODE" != rename-prefix ]]; then
+        err "--apply is only valid with migrate, dedupe-md, reap or rename-prefix."; return 1
+    fi
     if [[ -n "$FORCE_FILE" && "$YES_MODE" == true ]]; then
         err "--force-file cannot be combined with --yes."; return 1
     fi
@@ -221,7 +226,7 @@ parse_args() {
     # scan/status/pending/check/safe-update/report/restore-infra/list-tiers
     # accept a dir arg (not validated as a project name)
     case "$MODE" in
-        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate|reap|rename-prefix)
+        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate|reap|rename-prefix|dedupe-md)
             if [[ "$HAS_PROJECT_ARG" == true ]]; then
                 SCAN_DIR="$PROJECT_ARG"
                 HAS_PROJECT_ARG=false
