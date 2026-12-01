@@ -52,3 +52,9 @@ hook protocol, exit 2 is a hard block regardless of the JSON payload, so
 an `ask` decision must exit 0 for the prompt to surface. Earlier versions
 of these hooks exited 2 for both `ask` and `deny`, which silently promoted
 every `ask` to a hard block. Fixed in v3.1.1.
+
+## Sweeping a whole tree
+
+Run `mkproj scan --privacy [DIR]` to check every managed project under DIR for personal identifiers. The command reads `.claude/private-identifiers.txt` in each project and greps tracked files only, so untracked and ignored files are not checked. For each hit it prints `path:line  [redacted]` and never prints the matched text. Projects with no patterns file are skipped. The exit code is 0 when clean, 2 when any hit exists, and 1 on an error such as an invalid regex.
+
+In CI, `.github/workflows/privacy-sweep.yml` writes the `PRIVATE_IDENTIFIERS` repository secret to the patterns file, runs the sweep on every pull request, and fails the job on exit 2. Pull requests from forks get no secrets, so the sweep skips there and passes.

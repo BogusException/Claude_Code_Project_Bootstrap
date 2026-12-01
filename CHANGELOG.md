@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.3.0] - 2026-12-01
+
+### Added
+- `mkproj scan --privacy [DIR]`: read-only sweep of tracked files in each managed project for patterns in `.claude/private-identifiers.txt`. Prints file:line only, never the match. Exit 0 clean, 2 on hits. `.github/workflows/privacy-sweep.yml` runs it on pull requests (patterns come from the `PRIVATE_IDENTIFIERS` secret).
+- `mkproj diagnose --hooks [SETTINGS_JSON]`: runs every hook command in a settings.json under a hard timeout with a JSON stdin payload, prints a table of result, duration and owner, exits 0 or 2. Hooks whose command text looks mutating are skipped (text match only, see docs/config.md).
+- Per-user config file `${XDG_CONFIG_HOME:-~/.config}/mkproj/config` (KEY=VALUE, parsed without sourcing, range 1-600). Hook timeouts in generated settings.json and the global skill-import hook read it. Defaults equal the old hardcoded values.
+- `mkproj dedupe-md [DIR] [--apply]`: finds the vestigial CLAUDE.md or AGENTS.md. Logs, makes a verified backup, then deletes.
+- `mkproj reap [DIR] [--apply] [--min-age-days N]`: removes unmodified, unreferenced optional template files after 60 days, with a verified backup and a log line first.
+- `mkproj rename-prefix [DIR] [--apply] [--exclude NAME]`: proposes cc-/cx- folder prefixes and rewrites old paths in .venv, .mkproj, origin URL, bare repo and settings.json. Asks per rename, declines on closed stdin, skips dirty or locked projects.
+- `templates/.default-crcs.json` and `scripts/record-default-crcs.sh`: scan and update silently overwrite files that still equal an older template default.
+
+### Changed
+- The agent choice (claude, codex, none) gates which directive files, hooks, rules and settings install, and is stored as `agent` in `.mkproj`. With no stored agent and no terminal, scan, update, safe-update and adopt stop and ask for `--agent=X`.
+- `--apply` is valid only with migrate, dedupe-md, reap and rename-prefix.
+
 ## [3.2.3] - 2026-12-01 -- CRC32(bootstrap.sh) `3d4c9fd9`
 
 ### Fixed

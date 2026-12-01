@@ -141,3 +141,15 @@ The template is at `templates/global/keybindings.json`. mkproj records the insta
 hash in `~/.claude/keybindings.json.last-installed-hash` and updates the file
 only when the template changes. If you have customized keybindings, do not use
 `--keybindings` -- that flag is for machines where you want the managed defaults.
+
+## Maintenance commands added in 3.3.0
+
+Every command below is a dry run unless you pass `--apply`. Each `--apply` writes a line to `responses/internal/migration-changelog-<project>.txt` first, makes a verified backup, and only then changes the file.
+
+- `mkproj dedupe-md [DIR] [--apply]` finds the vestigial one of `CLAUDE.md` and `AGENTS.md`. If only one differs from every known template default, the other is removable. If both are defaults, the agent stored in `.mkproj` decides. With no stored agent, nothing is removable.
+- `mkproj reap [DIR] [--apply] [--min-age-days N]` removes optional template files that are at least N days old (default 60), still equal the template they came from, and are not mentioned by any tracked file.
+- `mkproj rename-prefix [DIR] [--apply] [--exclude NAME]` proposes `cc-` (Claude Code) or `cx-` (Codex) folder prefixes. It also rewrites the old path in `.venv`, `.mkproj`, the origin URL and `settings.json`. `--apply` asks per rename and treats closed stdin as no. Dirty or locked projects are never renamed. `auto-brain` and `arkitekton` are excluded by default.
+
+The agent choice (`claude`, `codex` or `none`) now decides which directive files, hooks, rules and settings install. It is stored as `agent` in `.mkproj`. Without a terminal and without a stored agent, `scan`, `update`, `safe-update` and `adopt` stop and ask for `--agent=X`.
+
+Files that still equal an older template default are overwritten silently on update. The table of old defaults is `templates/.default-crcs.json`. Run `bash scripts/record-default-crcs.sh` at every release to extend it.
