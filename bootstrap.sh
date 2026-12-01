@@ -32,6 +32,8 @@ source "$BOOTSTRAP_DIR/lib/input.sh"
 source "$BOOTSTRAP_DIR/lib/runtime.sh"
 source "$BOOTSTRAP_DIR/lib/registry.sh"
 source "$BOOTSTRAP_DIR/lib/update.sh"
+source "$BOOTSTRAP_DIR/lib/reap.sh"
+source "$BOOTSTRAP_DIR/lib/rename.sh"
 CREATED_FILES=()
 TEST_ROOT=""
 TEST_PARENT=""
@@ -60,6 +62,8 @@ SYNOPSIS
        mkproj pending [DIR]
        mkproj adopt   [NAME]
        mkproj migrate [DIR] [--apply]
+       mkproj reap    [DIR] [--apply] [--min-age-days N]
+       mkproj rename-prefix [DIR] [--apply] [--exclude NAME]...
        mkproj preview [--no-global] [--agent=claude|codex|none] [NAME]
        mkproj diagnose [NAME]
        mkproj test
@@ -219,6 +223,30 @@ MODES
               the stored mkproj_version. Never touches project files -- only
               .mkproj changes.
 
+       reap [DIR] [--apply] [--min-age-days N]
+              Offer removal of unused optional template files. A file is a
+              candidate when the project is at least N days old (default 60,
+              counted from installed_at in .mkproj), the file is tier
+              optional, its on-disk hash still equals the template hash it
+              was installed from, and no tracked file mentions its name.
+              Dry-run by default. --apply copies each file to
+              DIR/backups/reap-TIMESTAMP/, verifies the copy, writes a line
+              to responses/internal/migration-changelog-NAME.txt, then
+              deletes the file. Git state is not changed.
+
+       rename-prefix [DIR] [--apply] [--exclude NAME]...
+              Walk DIR (default: current directory) and propose renaming each
+              project folder to carry cc- (Claude Code), cx- (Codex) or no
+              prefix (other). The agent comes from the "agent" field in
+              .mkproj, else from CLAUDE.md versus AGENTS.md. Each rename also
+              updates the old folder path inside .venv, .mkproj, the origin
+              URL (and the bare repo name) when it is ~/Repositories/OLD.git,
+              and .claude/settings.json. Dry-run by default. --apply asks for
+              confirmation per rename on stdin (no input means no). Projects
+              with a dirty git tree or a running mkproj lock are never
+              renamed. auto-brain and arkitekton are excluded by default;
+              --exclude adds more names.
+
        preview [--no-global] [--agent=claude|codex|none] [NAME]
               Show what would be created or changed without writing anything.
 
@@ -340,7 +368,7 @@ initialize() {
     if [[ "$MODE" == scan || "$MODE" == status || "$MODE" == pending || \
           "$MODE" == check || "$MODE" == safe-update || "$MODE" == report || \
           "$MODE" == restore-infra || "$MODE" == list-tiers || \
-          "$MODE" == migrate ]]; then
+          "$MODE" == migrate || "$MODE" == reap || "$MODE" == rename-prefix ]]; then
         # For single-project maintenance modes, resolve PROJECT_DIR from SCAN_DIR
         # so we can read .mkproj and set TEMPLATE_DIR. TEMPLATE_DIR must be set
         # before template_to_project_path and project_to_template_path are called,
@@ -1402,6 +1430,19 @@ run_migrate_mode() {
     migrate_project "$target" "${migrate_flags[@]}" || exit $?
 }
 
+run_reap_mode() {
+    local target="$PROJECT_DIR"
+    [[ -d "$target" ]] || { err "Not a directory: $target"; return 1; }
+    registry_exists "$target" || { err "No .mkproj found in $target"; return 1; }
+    reap_project "$target" "$MIGRATE_APPLY" "$MIN_AGE_DAYS"
+}
+
+run_rename_prefix_mode() {
+    local root="$SCAN_DIR"
+    [[ -d "$root" ]] || { err "Not a directory: $root"; return 1; }
+    rename_prefix_scan "$root" "$MIGRATE_APPLY"
+}
+
 run_adopt_mode() {
     local target="$PROJECT_DIR"
     [[ -d "$target" ]] || { err "Not a directory: $target"; return 1; }
@@ -1489,6 +1530,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         # dispatches here. PROJECT_DIR was already set by initialize. (G-010)
         adopt)           run_adopt_mode ;;
         migrate)         run_migrate_mode ;;
+        reap)            run_reap_mode ;;
+        rename-prefix)   run_rename_prefix_mode ;;
         *)               main ;;
     esac
 fi

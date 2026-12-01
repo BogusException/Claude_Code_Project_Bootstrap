@@ -433,6 +433,185 @@ cd() {
         self.assertNotEqual(result.returncode,0)
         self.assertIn("Private path is already tracked",result.stderr)
 
+    # ---- reap -------------------------------------------------------------
+    def reap_fixture(self, days_old=100):
+        from datetime import datetime, timedelta, timezone
+        repo=fixture_repo(self.base/"reapme")
+        (repo/"docs").mkdir()
+        files={"docs/unused.md":"unused\n","docs/used.md":"used\n","docs/edited.md":"orig\n"}
+        for rel,text in files.items(): (repo/rel).write_text(text)
+        (repo/"README.md").write_text("see used.md for details\n")
+        (repo/".claude").mkdir();(repo/".claude/infra.sh").write_text("#!/bin/sh\n")
+        git(repo,"add","-A");git(repo,"commit","-qm","files")
+        (repo/"docs/edited.md").write_text("changed by user\n")
+        sha=lambda t: hashlib.sha256(t.encode()).hexdigest()
+        entry=lambda text,tier: {"template_hash":sha(text),"installed_hash":sha(text),"status":"installed","tier":tier}
+        stamp=(datetime.now(timezone.utc)-timedelta(days=days_old)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        (repo/".mkproj").write_text(json.dumps({"format":1,"mkproj_version":"3.2.3","installed_at":stamp,"updated_at":stamp,
+            "components":[],"files":{"docs/unused.md":entry("unused\n","optional"),"docs/used.md":entry("used\n","optional"),
+            "docs/edited.md":entry("orig\n","optional"),".claude/infra.sh":entry("#!/bin/sh\n","infrastructure")}}))
+        return repo
+
+    def run_reap(self, repo, *args, **kwargs):
+        logs=self.base/"changelog"
+        return command("bash",ROOT/"bootstrap.sh","reap",repo,*args,env={"MKPROJ_CHANGELOG_DIR":str(logs)},**kwargs),logs
+
+    def test_reap_dry_run_changes_nothing(self):
+        repo=self.reap_fixture()
+        result,logs=self.run_reap(repo)
+        self.assertRegex(result.stdout,r"docs/unused\.md\s+REAP")
+        self.assertRegex(result.stdout,r"docs/used\.md\s+keep \(referenced\)")
+        self.assertRegex(result.stdout,r"docs/edited\.md\s+keep \(edited since install\)")
+        self.assertNotIn("infra.sh",result.stdout)
+        self.assertTrue((repo/"docs/unused.md").exists())
+        self.assertFalse(logs.exists())
+        self.assertFalse((repo/"backups").exists())
+
+    def test_reap_respects_age_threshold(self):
+        repo=self.reap_fixture(days_old=10)
+        result,_=self.run_reap(repo,"--apply")
+        self.assertIn("too young",result.stdout+result.stderr)
+        self.assertTrue((repo/"docs/unused.md").exists())
+        result,logs=self.run_reap(repo,"--apply","--min-age-days","5")
+        self.assertFalse((repo/"docs/unused.md").exists())
+
+    def test_reap_apply_backs_up_logs_then_deletes(self):
+        repo=self.reap_fixture()
+        result,logs=self.run_reap(repo,"--apply")
+        self.assertFalse((repo/"docs/unused.md").exists())
+        for rel in ("docs/used.md","docs/edited.md",".claude/infra.sh"):
+            self.assertTrue((repo/rel).exists(),rel)
+        backups=list((repo/"backups").glob("reap-*/docs/unused.md"))
+        self.assertEqual(len(backups),1)
+        self.assertEqual(backups[0].read_text(),"unused\n")
+        text=(logs/"migration-changelog-reapme.txt").read_text()
+        self.assertRegex(text,rf"\[\d{{4}}-\d\d-\d\dT[\d:]+Z\] ACTION: DELETED {repo}/docs/unused\.md -> -\nREASON: [^\n]+\n")
+        self.assertNotIn("—",text)
+
+    def test_reap_keeps_file_when_changelog_cannot_be_written(self):
+        repo=self.reap_fixture()
+        blocker=self.base/"notadir"; blocker.write_text("x")
+        result=command("bash",ROOT/"bootstrap.sh","reap",repo,"--apply",env={"MKPROJ_CHANGELOG_DIR":str(blocker/"sub")},ok=False)
+        self.assertNotEqual(result.returncode,0)
+        self.assertTrue((repo/"docs/unused.md").exists())
+
+    # ---- rename-prefix ----------------------------------------------------
+    def rename_fixture(self):
+        root=(self.base/"projs").resolve(); root.mkdir()
+        repos=self.base/"repos"; repos.mkdir()
+        def make(name, files, bare=False):
+            repo=fixture_repo(root/name)
+            (repo/".gitignore").write_text(".venv/\nbackups/\n.mkproj\nresponses/\n")
+            for rel,text in files.items():
+                (repo/rel).parent.mkdir(parents=True,exist_ok=True); (repo/rel).write_text(text)
+            git(repo,"add","-A");git(repo,"commit","-qm","setup")
+            if bare:
+                command(REAL_GIT,"init","-q","--bare",repos/f"{name}.git")
+                git(repo,"remote","add","origin",repos/f"{name}.git")
+            return repo
+        alpha=make("alpha",{"CLAUDE.md":"mine\n",".claude/settings.json":f'{{"hooks":"{root}/alpha/.claude/hooks/x.sh","other":"{root}/alpha-two/y"}}\n'},bare=True)
+        (alpha/".venv/bin").mkdir(parents=True)
+        (alpha/".venv/pyvenv.cfg").write_text(f"home = /usr/bin\ncommand = /usr/bin/python3 -m venv {root}/alpha/.venv\n")
+        (alpha/".venv/bin/tool").write_text(f"#!{root}/alpha/.venv/bin/python\nprint(1)\n")
+        (alpha/".venv/bin/other").write_text(f"#!{root}/alpha-two/.venv/bin/python\n")
+        (alpha/".mkproj").write_text(json.dumps({"format":1,"project_dir":f"{root}/alpha","files":{}}))
+        make("beta",{"AGENTS.md":"codex rules\n"})
+        make("gamma",{"README.md":"plain\n"})
+        make("cc-delta",{"CLAUDE.md":"ok\n"})
+        make("auto-brain",{"CLAUDE.md":"hands off\n"})
+        dirty=make("dirty",{"CLAUDE.md":"d\n"}); (dirty/"scratch.txt").write_text("untracked")
+        make("locked",{"CLAUDE.md":"l\n"})
+        return root,repos
+
+    def run_rename(self, root, repos, *args, data=None, ok=True):
+        return command("bash",ROOT/"bootstrap.sh","rename-prefix",root,*args,
+            env={"MKPROJ_REPOSITORIES_DIR":str(repos),"MKPROJ_CHANGELOG_DIR":str(self.base/"changelog")},data=data,ok=ok)
+
+    def test_rename_prefix_dry_run_lists_and_changes_nothing(self):
+        root,repos=self.rename_fixture()
+        before=sorted(p.name for p in root.iterdir())
+        result=self.run_rename(root,repos)
+        self.assertEqual(sorted(p.name for p in root.iterdir()),before)
+        out=result.stdout
+        self.assertIn("RENAME    alpha -> cc-alpha",out)
+        self.assertIn("RENAME    beta -> cx-beta",out)
+        self.assertIn("bare repo:",out)
+        self.assertIn("edit path in: .venv/pyvenv.cfg",out)
+        self.assertIn("edit path in: .venv/bin/tool",out)
+        self.assertNotIn(".venv/bin/other",out)
+        self.assertIn("edit path in: .claude/settings.json",out)
+        self.assertIn("BLOCKED: git tree is dirty",out)
+        self.assertIn("EXCLUDED  auto-brain",out)
+        self.assertRegex(out,r"OK\s+gamma")
+        self.assertRegex(out,r"OK\s+cc-delta")
+        self.assertFalse((self.base/"changelog").exists())
+
+    def test_rename_prefix_exclude_option(self):
+        root,repos=self.rename_fixture()
+        result=self.run_rename(root,repos,"--exclude","beta")
+        self.assertIn("EXCLUDED  beta",result.stdout)
+        self.assertNotIn("cx-beta",result.stdout)
+
+    def test_rename_prefix_blocks_running_lock(self):
+        import fcntl
+        root,repos=self.rename_fixture()
+        lock_dir=Path("/tmp")/f"mkproj-locks-{os.getuid()}"
+        lock_dir.mkdir(mode=0o700,exist_ok=True)
+        key=hashlib.sha256(str(root/"locked").encode()).hexdigest()
+        with (lock_dir/key).open("w") as stream:
+            fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            result=self.run_rename(root,repos,"--apply",data="y\ny\ny\ny\n")
+        self.assertIn("a mkproj lock is held",result.stdout)
+        self.assertTrue((root/"locked").exists())
+        self.assertFalse((root/"cc-locked").exists())
+        (lock_dir/key).unlink()
+
+    def test_rename_prefix_apply_declines_on_closed_stdin(self):
+        root,repos=self.rename_fixture()
+        before=sorted(p.name for p in root.iterdir())
+        self.run_rename(root,repos,"--apply",data="")
+        self.assertEqual(sorted(p.name for p in root.iterdir()),before)
+        self.assertFalse((self.base/"changelog").exists())
+
+    def test_rename_prefix_apply_confirms_each_rename_and_fixes_paths(self):
+        root,repos=self.rename_fixture()
+        result=self.run_rename(root,repos,"--apply",data="y\nn\n")
+        self.assertTrue((root/"cc-alpha").is_dir()); self.assertFalse((root/"alpha").exists())
+        self.assertTrue((root/"beta").is_dir()); self.assertFalse((root/"cx-beta").exists())
+        for name in ("dirty","locked","auto-brain","gamma"):
+            self.assertTrue((root/name).is_dir(),name)
+        new=root/"cc-alpha"
+        self.assertIn(f"{root}/cc-alpha/.venv/bin/python",(new/".venv/bin/tool").read_text())
+        self.assertIn(f"{root}/alpha-two/.venv",(new/".venv/bin/other").read_text())
+        self.assertIn(f"venv {root}/cc-alpha/.venv",(new/".venv/pyvenv.cfg").read_text())
+        settings=json.loads((new/".claude/settings.json").read_text())
+        self.assertEqual(settings["hooks"],f"{root}/cc-alpha/.claude/hooks/x.sh")
+        self.assertEqual(settings["other"],f"{root}/alpha-two/y")
+        self.assertEqual(json.loads((new/".mkproj").read_text())["project_dir"],f"{root}/cc-alpha")
+        self.assertTrue((repos/"cc-alpha.git").is_dir()); self.assertFalse((repos/"alpha.git").exists())
+        self.assertEqual(git(new,"remote","get-url","origin").stdout.strip(),str(repos/"cc-alpha.git"))
+        backups=list((new/"backups").glob("rename-*/.venv/bin/tool"))
+        self.assertEqual(len(backups),1)
+        self.assertIn(f"{root}/alpha/.venv/bin/python",backups[0].read_text())
+        text=(self.base/"changelog/migration-changelog-alpha.txt").read_text()
+        self.assertRegex(text,rf"ACTION: RENAMED {root}/alpha -> {root}/cc-alpha\nREASON: ")
+        self.assertLess(text.index("RENAMED"),text.index("MODIFIED"))
+        self.assertFalse((self.base/"changelog/migration-changelog-beta.txt").exists())
+
+    def test_rename_prefix_agent_detection_and_names(self):
+        work=self.base/"detect"; work.mkdir()
+        for name,files in {"both-default":("CLAUDE.md","AGENTS.md"),"claude-real":("CLAUDE.md","AGENTS.md"),
+                           "codex-real":("CLAUDE.md","AGENTS.md"),"stored":("CLAUDE.md",)}.items():
+            (work/name).mkdir()
+            for f in files:
+                shutil.copy(ROOT/"templates/claude-code/project"/f,work/name/f)
+        (work/"claude-real/CLAUDE.md").write_text("custom\n")
+        (work/"codex-real/AGENTS.md").write_text("custom\n")
+        (work/"stored/.mkproj").write_text('{"agent":"codex"}')
+        result=self.shell('for d in both-default claude-real codex-real stored; do printf "%s=%s\\n" $d "$(_rn_detect_agent "$1/$d")"; done; '
+                          'printf "%s %s %s %s\\n" "$(_rn_target_name foo claude)" "$(_rn_target_name cc-foo codex)" "$(_rn_target_name cx-foo claude)" "$(_rn_target_name foo none)"',work)
+        self.assertEqual(result.stdout.split("\n")[:5],["both-default=ambiguous","claude-real=claude","codex-real=codex","stored=codex","cc-foo cx-foo cc-foo foo"])
+
 
 if __name__=="__main__":
     unittest.main()
