@@ -47,7 +47,11 @@ parse_args() {
     TEMPLATE_NAME=""
     HOOKS_FLAG=false
     HOOKS_SETTINGS=""
+    MIN_AGE_DAYS=60
+    MIN_AGE_SEEN=false
+    EXCLUDE_NAMES=()
     local arg mode_seen=false agent_seen=false next_is_force=false next_is_file=false next_is_template=false
+    local next_is_age=false next_is_exclude=false
 
     # Accept bare command words as the first arg (e.g. mkproj update DIR).
     # Normalize to the --option form so the rest of the loop is unchanged.
@@ -62,6 +66,8 @@ parse_args() {
             pending)  set -- --pending       "${@:2}" ;;
             adopt)    set -- --adopt         "${@:2}" ;;
             migrate)  set -- --migrate       "${@:2}" ;;
+            reap)     set -- --reap          "${@:2}" ;;
+            rename-prefix) set -- --rename-prefix "${@:2}" ;;
             restore)  set -- --restore-infra "${@:2}" ;;
             tiers)    set -- --list-tiers    "${@:2}" ;;
             test)     set -- --test          "${@:2}" ;;
@@ -89,10 +95,26 @@ parse_args() {
             next_is_template=false
             continue
         fi
+        if [[ "$next_is_age" == true ]]; then
+            if [[ ! "$arg" =~ ^[0-9]{1,5}$ ]]; then
+                err "--min-age-days requires a whole number of days (0-99999)."; return 1
+            fi
+            MIN_AGE_DAYS=$((10#$arg)); MIN_AGE_SEEN=true
+            next_is_age=false
+            continue
+        fi
+        if [[ "$next_is_exclude" == true ]]; then
+            if [[ ! "$arg" =~ ^[A-Za-z0-9._-]+$ || "$arg" == . || "$arg" == .. ]]; then
+                err "--exclude requires a plain folder name (letters, digits, dot, underscore, hyphen)."; return 1
+            fi
+            EXCLUDE_NAMES+=("$arg")
+            next_is_exclude=false
+            continue
+        fi
         case "$arg" in
             --help|-h|--usage|--test|--doctor|--diagnose|--dry-run|--update|--scan|--status|\
             --pending|--adopt|--migrate|--version|--safe-update|--check|--report|--accept|\
-            --restore-infra|--list-tiers|--list-templates)
+            --restore-infra|--list-tiers|--list-templates|--reap|--rename-prefix)
                 [[ "$mode_seen" == false ]] || { err "Choose one command mode."; return 1; }
                 mode_seen=true
                 case "$arg" in
@@ -114,6 +136,8 @@ parse_args() {
                     --list-tiers)           MODE=list-tiers ;;
                     --list-templates)       MODE=list-templates ;;
                     --migrate)              MODE=migrate ;;
+                    --reap)                 MODE=reap ;;
+                    --rename-prefix)        MODE=rename-prefix ;;
                 esac ;;
             --agent=claude|--agent=codex|--agent=none)
                 [[ "$agent_seen" == false ]] || { err "Duplicate agent option."; return 1; }
@@ -133,6 +157,8 @@ parse_args() {
             --force-file)    next_is_force=true ;;
             --file)          next_is_file=true ;;
             --template)      next_is_template=true ;;
+            --min-age-days)  next_is_age=true ;;
+            --exclude)       next_is_exclude=true ;;
             -*)
                 err "Unknown option: $arg. Use --help."; return 1 ;;
             *)
@@ -146,6 +172,8 @@ parse_args() {
     [[ "$next_is_force" == false ]]    || { err "--force-file requires a file path argument."; return 1; }
     [[ "$next_is_file" == false ]]     || { err "--file requires a file path argument."; return 1; }
     [[ "$next_is_template" == false ]] || { err "--template requires a template name argument."; return 1; }
+    [[ "$next_is_age" == false ]]      || { err "--min-age-days requires a number of days."; return 1; }
+    [[ "$next_is_exclude" == false ]]  || { err "--exclude requires a folder name."; return 1; }
 
     if [[ "$MODE" == help || "$MODE" == test || "$MODE" == version ]]; then
         (( $# == 1 )) || { err "This mode takes no additional arguments."; return 1; }
@@ -172,6 +200,12 @@ parse_args() {
     if [[ "$PRIVACY_SCAN" == true && "$MODE" != scan ]]; then
         err "--privacy is only valid with scan."; return 1
     fi
+    if [[ "$MIN_AGE_SEEN" == true && "$MODE" != reap ]]; then
+        err "--min-age-days is only valid with reap."; return 1
+    fi
+    if (( ${#EXCLUDE_NAMES[@]} )) && [[ "$MODE" != rename-prefix ]]; then
+        err "--exclude is only valid with rename-prefix."; return 1
+    fi
     if [[ -n "$FORCE_FILE" && "$YES_MODE" == true ]]; then
         err "--force-file cannot be combined with --yes."; return 1
     fi
@@ -187,7 +221,7 @@ parse_args() {
     # scan/status/pending/check/safe-update/report/restore-infra/list-tiers
     # accept a dir arg (not validated as a project name)
     case "$MODE" in
-        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate)
+        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate|reap|rename-prefix)
             if [[ "$HAS_PROJECT_ARG" == true ]]; then
                 SCAN_DIR="$PROJECT_ARG"
                 HAS_PROJECT_ARG=false

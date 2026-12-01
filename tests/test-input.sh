@@ -33,6 +33,35 @@ accept validate_cli_args migrate /tmp/somedir
 accept validate_cli_args migrate /tmp/somedir --apply
 accept validate_cli_args migrate /tmp/somedir --porcelain
 accept validate_cli_args migrate /tmp/somedir --apply --porcelain
+accept validate_cli_args reap
+accept validate_cli_args reap /tmp/somedir
+accept validate_cli_args reap /tmp/somedir --apply
+accept validate_cli_args reap /tmp/somedir --min-age-days 0
+accept validate_cli_args reap /tmp/somedir --apply --min-age-days 90
+accept validate_cli_args --reap /tmp/somedir --min-age-days 7
+reject validate_cli_args reap --min-age-days
+reject validate_cli_args reap --min-age-days abc
+reject validate_cli_args reap --min-age-days -5
+reject validate_cli_args reap --min-age-days 1.5
+reject validate_cli_args reap --min-age-days ""
+reject validate_cli_args reap --min-age-days 123456
+reject validate_cli_args status --min-age-days 5
+reject validate_cli_args reap --exclude foo
+accept validate_cli_args rename-prefix
+accept validate_cli_args rename-prefix /tmp/somedir
+accept validate_cli_args rename-prefix /tmp/somedir --apply
+accept validate_cli_args rename-prefix /tmp/somedir --exclude keepme
+accept validate_cli_args rename-prefix /tmp/somedir --exclude a --exclude b.c_d-e --apply
+accept validate_cli_args --rename-prefix --exclude keepme
+reject validate_cli_args rename-prefix --exclude
+reject validate_cli_args rename-prefix --exclude ""
+reject validate_cli_args rename-prefix --exclude "a/b"
+reject validate_cli_args rename-prefix --exclude ..
+reject validate_cli_args rename-prefix --exclude 'a b'
+reject validate_cli_args rename-prefix --min-age-days 5
+reject validate_cli_args scan --exclude foo
+reject validate_cli_args --reap --rename-prefix
+reject validate_cli_args reap /tmp/a /tmp/b
 reject validate_cli_args status --porcelain
 accept validate_cli_args scan --privacy
 accept validate_cli_args scan --privacy /tmp/somedir
