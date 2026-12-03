@@ -47,6 +47,33 @@ The `auto-commit.sh` Stop hook is a safety net only -- Claude commits first with
 
 This repo provides `bootstrap.sh` -- a bash script that scaffolds a complete Claude Code Python project from an empty directory. Run via `mkproj` (a thin launcher in `~/bin/`). All logic lives here so changes are version-controlled. On beastie, `mkproj` runs from a normal install, a clone at `~/Apps/project-bootstrap` (`git clone`, then `bash install.sh`), not from this dev tree. To test a change before you push it, run `bash ~/Projects/project-bootstrap/bootstrap.sh` directly. After you push, run `git -C ~/Apps/project-bootstrap pull --ff-only` to update the installed copy.
 
+## Direction: one command keeps every project in line
+
+`mkproj` has two jobs. It creates a project folder. It also audits existing project folders and brings them in line with the project standard.
+
+**Fleet run.** `mkproj` can start inside one project, point at one project, or point at the top of many projects (for example `~/Projects`). One command walks all of them. For each project it audits, finds the differences from the standard, and proposes fixes. Three callers use it the same way:
+
+1. A person at a terminal. It shows each fix and asks for approval.
+2. A script or an agent. It passes explicit flags, reads a plain summary and an exit code, and never waits for input.
+3. Cron. It runs the audit and writes a report. It changes a project only for fixes marked safe, and only when the job asks for that.
+
+**Mature standards first.** Claude Code projects (`cc-`) and Codex projects (`cx-`) are most of `~/Projects`. Their standard (layout, `CLAUDE.md` or `AGENTS.md`, hooks, settings, docs, folder name) must be complete and polished before any other kind of project is handled.
+
+**One change reaches every project.** To change the standard, edit a template or the `mkproj` configuration. The next fleet run syncs every project. Do not fix projects one by one by hand.
+
+**A project must stay recognizable and workable.** These rules never bend:
+
+1. Show a plan first (dry run). Change nothing without approval.
+2. Back up every file before a change. Every fix can be undone.
+3. Never overwrite a file the user changed on purpose. `CLAUDE.md` and `AGENTS.md` are never replaced.
+4. Skip a project that has uncommitted changes, a live `claude` or `codex` session, or a `protected` mark in `.mkproj`. Report it as skipped.
+5. Keep the project's identity: its name, git history, remotes, Claude session history, and venv.
+6. After each fix, check that the project still works (git status, venv imports, `claude` starts). If a check fails, undo that fix and report it.
+7. Record a declined fix in `.mkproj` with the date. Ask again at the next audit.
+8. Be quiet. Print nothing when nothing needs attention. Never block a session start.
+
+This section is the target. `tasks/todo.md` lists what is built. The working notes for this direction are in `~/Projects/cc-proj-cleanup/docs/mkproj-plan.md` and `docs/rename-plan.md`.
+
 ## Commands
 
 ```bash
