@@ -41,6 +41,7 @@ source "$BOOTSTRAP_DIR/lib/rename.sh"
 source "$BOOTSTRAP_DIR/lib/defaults.sh"
 source "$BOOTSTRAP_DIR/lib/agent.sh"
 source "$BOOTSTRAP_DIR/lib/dedupe.sh"
+source "$BOOTSTRAP_DIR/lib/audit.sh"
 CREATED_FILES=()
 TEST_ROOT=""
 TEST_PARENT=""
@@ -73,6 +74,9 @@ SYNOPSIS
        mkproj reap    [DIR] [--apply] [--min-age-days N]
        mkproj rename-prefix [DIR] [--apply] [--exclude NAME]...
        mkproj dedupe-md [DIR] [--apply]
+       mkproj audit   [DIR] [--quiet] [--porcelain] [--exclude NAME]...
+       mkproj protect [DIR]
+       mkproj unprotect [DIR]
        mkproj preview [--no-global] [--agent=claude|codex|none] [NAME]
        mkproj diagnose [NAME]
        mkproj diagnose --hooks [SETTINGS_JSON]
@@ -269,6 +273,26 @@ MODES
               renamed. auto-brain and arkitekton are excluded by default;
               --exclude adds more names.
 
+       audit [DIR] [--quiet] [--porcelain] [--exclude NAME]...
+              Fleet audit, report only. DIR is one project or a folder that
+              holds many (default: current directory). One line per finding:
+              UNMANAGED (no .mkproj), DRIFT (older mkproj version), RENAME
+              (folder name does not match cc-/cx-), AMBIGUOUS, NOAGENT. A
+              BLOCKED line says why a project could not be changed later:
+              uncommitted changes, a live claude or codex session, a held
+              lock, or not a git repository. PROTECTED marks a project that
+              is never changed. A finding the user declined earlier shows the
+              date and is asked again on apply. --quiet prints finding lines
+              only, so a clean run prints nothing. --porcelain prints
+              STATUS, NAME and DETAIL separated by tabs. Exit 0 if clean, 2
+              if there are findings. Nothing is written.
+
+       protect [DIR], unprotect [DIR]
+              Mark a project as protected, or remove the mark. Audit reports
+              a protected project and never changes it. The mark is stored in
+              .mkproj, or in ~/.local/state/mkproj/ledger.json when the
+              project has no .mkproj.
+
        dedupe-md [DIR] [--apply]
               Find the vestigial one of CLAUDE.md / AGENTS.md. If only one
               differs from every known template default, the other is
@@ -325,8 +349,9 @@ FILES
 EXIT STATUS
        0      Success.
        1      Error or warnings found (--check found warnings only).
-       2      --status, --scan --privacy, or --check found errors or projects with
-              pending updates or unresolved conflicts.
+       2      --status, --scan --privacy, --audit, or --check found errors or
+              projects with pending updates, unresolved conflicts, or audit
+              findings.
 
 ENVIRONMENT
        HOME          Locates ~/.claude/ for global configuration.
@@ -408,7 +433,8 @@ initialize() {
     if [[ "$MODE" == scan || "$MODE" == status || "$MODE" == pending || \
           "$MODE" == check || "$MODE" == safe-update || "$MODE" == report || \
           "$MODE" == restore-infra || "$MODE" == list-tiers || \
-          "$MODE" == migrate || "$MODE" == reap || "$MODE" == rename-prefix || "$MODE" == dedupe-md ]]; then
+          "$MODE" == migrate || "$MODE" == reap || "$MODE" == rename-prefix || "$MODE" == dedupe-md || \
+          "$MODE" == audit || "$MODE" == protect || "$MODE" == unprotect ]]; then
         # For single-project maintenance modes, resolve PROJECT_DIR from SCAN_DIR
         # so we can read .mkproj and set TEMPLATE_DIR. TEMPLATE_DIR must be set
         # before template_to_project_path and project_to_template_path are called,
@@ -1520,6 +1546,16 @@ run_rename_prefix_mode() {
     rename_prefix_scan "$root" "$MIGRATE_APPLY"
 }
 
+run_audit_mode() {
+    [[ -d "$SCAN_DIR" ]] || { err "Not a directory: $SCAN_DIR"; return 1; }
+    audit_run "$SCAN_DIR" "$MIGRATE_PORCELAIN" "$QUIET"
+}
+
+run_protect_mode() {
+    [[ -d "$SCAN_DIR" ]] || { err "Not a directory: $SCAN_DIR"; return 1; }
+    if [[ "$MODE" == protect ]]; then audit_protect "$SCAN_DIR" true; else audit_protect "$SCAN_DIR" false; fi
+}
+
 run_dedupe_md_mode() {
     local target="$PROJECT_DIR"
     [[ -d "$target" ]] || { err "Not a directory: $target"; return 1; }
@@ -1622,6 +1658,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         reap)            run_reap_mode ;;
         rename-prefix)   run_rename_prefix_mode ;;
         dedupe-md)       run_dedupe_md_mode ;;
+        audit)           run_audit_mode || exit $? ;;
+        protect|unprotect) run_protect_mode ;;
         *)               main ;;
     esac
 fi

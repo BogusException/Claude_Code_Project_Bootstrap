@@ -153,3 +153,30 @@ Every command below is a dry run unless you pass `--apply`. Each `--apply` write
 The agent choice (`claude`, `codex` or `none`) now decides which directive files, hooks, rules and settings install. It is stored as `agent` in `.mkproj`. Without a terminal and without a stored agent, `scan`, `update`, `safe-update` and `adopt` stop and ask for `--agent=X`.
 
 Files that still equal an older template default are overwritten silently on update. The table of old defaults is `templates/.default-crcs.json`. Run `bash scripts/record-default-crcs.sh` at every release to extend it.
+
+## Fleet audit (in progress)
+
+`mkproj audit [DIR]` walks one project, or every project folder under DIR, and reports what differs from the standard. It writes nothing.
+
+```
+mkproj audit ~/Projects                 # human report
+mkproj audit ~/Projects --quiet         # finding lines only; a clean run prints nothing
+mkproj audit ~/Projects --porcelain     # STATUS, NAME, DETAIL separated by tabs, for scripts and cron
+```
+
+| Line | Meaning |
+|------|---------|
+| `UNMANAGED` | A Claude Code or Codex project without `.mkproj` |
+| `DRIFT` | `.mkproj` records an older mkproj version |
+| `RENAME` | The folder name does not carry the right `cc-` or `cx-` prefix. A note says when the new name breaks the mkproj name rules (capitals, spaces). |
+| `AMBIGUOUS` | `CLAUDE.md` and `AGENTS.md` both look real, so the agent cannot be decided |
+| `NOAGENT` | The name has a prefix but the project has no directive file |
+| `BLOCKED` | The project cannot be changed now: uncommitted changes, a live `claude` or `codex` session, a held lock, or not a git repository |
+| `PROTECTED` | The project carries a `protected` mark and is never changed |
+
+Exit status: 0 when clean, 2 when there are findings.
+
+`mkproj protect [DIR]` sets the mark. `mkproj unprotect [DIR]` removes it. The mark lives in `.mkproj`. A project without `.mkproj` uses `~/.local/state/mkproj/ledger.json` (override the folder with `MKPROJ_STATE_DIR`).
+
+Fixes (rename, template sync, purpose block) are not part of audit yet. Direction and safety rules: `CLAUDE.md`, section "Direction".
+

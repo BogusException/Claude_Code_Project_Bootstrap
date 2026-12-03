@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `mkproj audit [DIR] [--quiet] [--porcelain] [--exclude NAME]...`: fleet audit, report only. One walker over one project or a folder of many. Findings: UNMANAGED, DRIFT, RENAME, AMBIGUOUS, NOAGENT. A BLOCKED line gives the reason a project could not be changed (uncommitted changes, live `claude` or `codex` session, held lock, not a git repository). Exit 0 clean, 2 findings. A full run over 109 folders takes about 6 seconds.
+- `mkproj protect [DIR]` and `mkproj unprotect [DIR]`: a `protected` mark that audit reports and never changes. Stored in `.mkproj`, or in `~/.local/state/mkproj/ledger.json` for a project without `.mkproj`. `declined` entries in the same ledger show their date in the audit and are asked again on apply.
+- `lib/audit.sh` and 9 tests in `tests/test_reliability.py`.
+
 ## [3.3.1] - 2026-12-01 -- CRC32(bootstrap.sh) `7184e38b`
 
 ### Fixed

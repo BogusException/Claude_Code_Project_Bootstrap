@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -1022,6 +1023,129 @@ class AgentDefaultsDedupeTests(unittest.TestCase):
         self.mkproj("dedupe-md", project, "--apply")
         self.assertFalse((project/"AGENTS.md").exists())
         self.assertFalse((project/".mkproj").exists())
+
+
+class AuditTests(unittest.TestCase):
+    """Fleet audit: one walker, gates, ledger. Report only: nothing in the tree may change."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="mkproj-audit-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+        self.state = self.base/"state"
+        self.root = self.base/"fleet"; self.root.mkdir()
+
+    def repo(self, name, files=None, committed=True):
+        path = fixture_repo(self.root/name)
+        for rel, text in (files or {}).items():
+            (path/rel).write_text(text)
+        if files and committed:
+            git(path, "add", "-A"); git(path, "commit", "-qm", "setup")
+        return path
+
+    def audit(self, *args, ok=True, target=None):
+        return command("bash", ROOT/"bootstrap.sh", "audit", target or self.root, *args,
+                       env={"MKPROJ_STATE_DIR": str(self.state)}, ok=ok)
+
+    def lines(self, result):
+        return [line.split("\t") for line in result.stdout.splitlines() if "\t" in line]
+
+    def test_reports_findings_blocks_and_changes_nothing(self):
+        self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        self.repo("beta", {"AGENTS.md": "codex\n"})
+        self.repo("gamma", {"notes.txt": "plain\n"})
+        self.repo("Delta", {"CLAUDE.md": "caps\n"})
+        self.repo("dirty", {"CLAUDE.md": "d\n"}, committed=False)
+        before = {p.name: snapshot(p/"CLAUDE.md") for p in self.root.iterdir() if (p/"CLAUDE.md").exists()}
+        result = self.audit("--porcelain", ok=False)
+        self.assertEqual(result.returncode, 2)
+        rows = {tuple(r[:2]): r[2] for r in self.lines(result)}
+        self.assertIn(("UNMANAGED", "alpha"), rows)
+        self.assertEqual(rows[("RENAME", "alpha")], "alpha -> cc-alpha")
+        self.assertEqual(rows[("RENAME", "beta")], "beta -> cx-beta")
+        self.assertIn("not a valid mkproj name", rows[("RENAME", "Delta")])
+        self.assertEqual(rows[("BLOCKED", "dirty")], "uncommitted changes")
+        self.assertNotIn(("RENAME", "gamma"), rows)
+        self.assertNotIn(("BLOCKED", "alpha"), rows)
+        self.assertEqual({p.name: snapshot(p/"CLAUDE.md") for p in self.root.iterdir() if (p/"CLAUDE.md").exists()}, before)
+        self.assertFalse(self.state.exists())
+        self.assertFalse(any((p/".mkproj").exists() for p in self.root.iterdir()))
+
+    def test_clean_quiet_run_prints_nothing_and_exits_zero(self):
+        self.repo("gamma", {"notes.txt": "plain\n"})
+        managed = self.repo("cc-ok", {"CLAUDE.md": "ok\n"})
+        version = re.search(r'^MKPROJ_VERSION="([^"]+)"', (ROOT/"bootstrap.sh").read_text(), re.M).group(1)
+        (managed/".mkproj").write_text(json.dumps({"format": 1, "mkproj_version": version, "files": {}, "agent": "claude"}))
+        result = self.audit("--quiet")
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_quiet_prints_finding_lines_only(self):
+        self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        self.repo("dirty", {"CLAUDE.md": "d\n"}, committed=False)
+        out = self.audit("--quiet", ok=False).stdout
+        self.assertIn("RENAME", out)
+        self.assertNotIn("BLOCKED", out)
+        self.assertNotIn("projects=", out)
+
+    def test_a_project_folder_can_be_audited_directly(self):
+        self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        result = self.audit("--porcelain", ok=False, target=self.root/"alpha")
+        self.assertEqual({r[1] for r in self.lines(result)}, {"alpha"})
+
+    def test_protect_hides_findings_and_unprotect_restores_them(self):
+        project = self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        env = {"MKPROJ_STATE_DIR": str(self.state)}
+        command("bash", ROOT/"bootstrap.sh", "protect", project, env=env)
+        rows = self.lines(self.audit("--porcelain"))
+        self.assertEqual([r[0] for r in rows], ["PROTECTED"])
+        self.assertFalse((project/".mkproj").exists())
+        ledger = json.loads((self.state/"ledger.json").read_text())
+        self.assertEqual(ledger[str(project)], {"protected": True})
+        command("bash", ROOT/"bootstrap.sh", "unprotect", project, env=env)
+        self.assertIn("RENAME", {r[0] for r in self.lines(self.audit("--porcelain", ok=False))})
+
+    def test_protect_is_stored_in_mkproj_and_keeps_other_keys(self):
+        project = self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        (project/".mkproj").write_text(json.dumps({"format": 1, "mkproj_version": "9.9.9", "files": {"x": 1}, "agent": "claude"}))
+        command("bash", ROOT/"bootstrap.sh", "protect", project, env={"MKPROJ_STATE_DIR": str(self.state)})
+        data = json.loads((project/".mkproj").read_text())
+        self.assertEqual((data["protected"], data["files"], data["agent"]), (True, {"x": 1}, "claude"))
+        self.assertFalse(self.state.exists())
+
+    def test_declined_finding_shows_its_date_and_still_counts(self):
+        project = self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        (project/".mkproj").write_text(json.dumps({
+            "format": 1, "mkproj_version": "9.9.9", "files": {}, "agent": "claude",
+            "declined": {"RENAME:cc-alpha": "2026-01-02"}}))
+        result = self.audit("--porcelain", ok=False)
+        rows = {r[0]: r[2] for r in self.lines(result)}
+        self.assertIn("declined 2026-01-02", rows["RENAME"])
+        self.assertNotIn("declined", rows["DRIFT"])
+        self.assertEqual(result.returncode, 2)
+
+    def test_live_claude_session_blocks_but_idle_shell_does_not(self):
+        project = self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        stubs = self.base/"bin"; stubs.mkdir()
+        # No exec: the bash process must keep "claude" in its command line, as node does for the real one.
+        (stubs/"claude").write_text("#!/bin/bash\nsleep 20\n"); (stubs/"claude").chmod(0o755)
+        shell = subprocess.Popen(["bash", "-c", "sleep 30"], cwd=project)
+        try:
+            idle = [r for r in self.lines(self.audit("--porcelain", ok=False)) if r[0] == "BLOCKED"]
+            self.assertEqual(idle, [])
+            live = subprocess.Popen([str(stubs/"claude")], cwd=project)
+            try:
+                blocked = [r for r in self.lines(self.audit("--porcelain", ok=False)) if r[0] == "BLOCKED"]
+            finally:
+                live.terminate(); live.wait()
+        finally:
+            shell.terminate(); shell.wait()
+        self.assertEqual(len(blocked), 1)
+        self.assertRegex(blocked[0][2], r"live session \d+:claude")
+
+    def test_unknown_option_and_porcelain_scope(self):
+        self.assertNotEqual(self.audit("--apply", ok=False).returncode, 0)
+        bad = command("bash", ROOT/"bootstrap.sh", "status", self.root, "--porcelain", ok=False)
+        self.assertNotEqual(bad.returncode, 0)
 
 
 if __name__=="__main__":

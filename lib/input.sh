@@ -70,6 +70,9 @@ parse_args() {
             rename-prefix) set -- --rename-prefix "${@:2}" ;;
             restore)  set -- --restore-infra "${@:2}" ;;
             dedupe-md) set -- --dedupe-md    "${@:2}" ;;
+            audit)    set -- --audit         "${@:2}" ;;
+            protect)  set -- --protect       "${@:2}" ;;
+            unprotect) set -- --unprotect    "${@:2}" ;;
             tiers)    set -- --list-tiers    "${@:2}" ;;
             test)     set -- --test          "${@:2}" ;;
             diagnose) set -- --doctor        "${@:2}" ;;
@@ -115,7 +118,8 @@ parse_args() {
         case "$arg" in
             --help|-h|--usage|--test|--doctor|--diagnose|--dry-run|--update|--scan|--status|\
             --pending|--adopt|--migrate|--version|--safe-update|--check|--report|--accept|\
-            --restore-infra|--list-tiers|--list-templates|--reap|--rename-prefix|--dedupe-md)
+            --restore-infra|--list-tiers|--list-templates|--reap|--rename-prefix|--dedupe-md|\
+            --audit|--protect|--unprotect)
                 [[ "$mode_seen" == false ]] || { err "Choose one command mode."; return 1; }
                 mode_seen=true
                 case "$arg" in
@@ -140,6 +144,9 @@ parse_args() {
                     --reap)                 MODE=reap ;;
                     --rename-prefix)        MODE=rename-prefix ;;
                     --dedupe-md)            MODE=dedupe-md ;;
+                    --audit)                MODE=audit ;;
+                    --protect)              MODE=protect ;;
+                    --unprotect)            MODE=unprotect ;;
                 esac ;;
             --agent=claude|--agent=codex|--agent=none)
                 [[ "$agent_seen" == false ]] || { err "Duplicate agent option."; return 1; }
@@ -196,8 +203,8 @@ parse_args() {
     if [[ -n "$FORCE_FILE" && "$MODE" != update ]]; then
         err "--force-file is only valid with --update."; return 1
     fi
-    if [[ "$MIGRATE_PORCELAIN" == true && "$MODE" != migrate ]]; then
-        err "--porcelain is only valid with migrate."; return 1
+    if [[ "$MIGRATE_PORCELAIN" == true && "$MODE" != migrate && "$MODE" != audit ]]; then
+        err "--porcelain is only valid with migrate or audit."; return 1
     fi
     if [[ "$PRIVACY_SCAN" == true && "$MODE" != scan ]]; then
         err "--privacy is only valid with scan."; return 1
@@ -205,8 +212,8 @@ parse_args() {
     if [[ "$MIN_AGE_SEEN" == true && "$MODE" != reap ]]; then
         err "--min-age-days is only valid with reap."; return 1
     fi
-    if (( ${#EXCLUDE_NAMES[@]} )) && [[ "$MODE" != rename-prefix ]]; then
-        err "--exclude is only valid with rename-prefix."; return 1
+    if (( ${#EXCLUDE_NAMES[@]} )) && [[ "$MODE" != rename-prefix && "$MODE" != audit ]]; then
+        err "--exclude is only valid with rename-prefix or audit."; return 1
     fi
     if [[ "$MIGRATE_APPLY" == true && "$MODE" != migrate && "$MODE" != dedupe-md && "$MODE" != reap && "$MODE" != rename-prefix ]]; then
         err "--apply is only valid with migrate, dedupe-md, reap or rename-prefix."; return 1
@@ -226,7 +233,7 @@ parse_args() {
     # scan/status/pending/check/safe-update/report/restore-infra/list-tiers
     # accept a dir arg (not validated as a project name)
     case "$MODE" in
-        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate|reap|rename-prefix|dedupe-md)
+        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate|reap|rename-prefix|dedupe-md|audit|protect|unprotect)
             if [[ "$HAS_PROJECT_ARG" == true ]]; then
                 SCAN_DIR="$PROJECT_ARG"
                 HAS_PROJECT_ARG=false
