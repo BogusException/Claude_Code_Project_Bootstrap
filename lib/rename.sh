@@ -50,10 +50,17 @@ template_for_name() {
     return 0
 }
 
-# _rn_template_prefix DIR  Prefix of the template recorded in DIR/.mkproj, or nothing.
+# _rn_template_prefix DIR  The folder prefix DIR/.mkproj asks for, or nothing.
+# "name_prefix" (for example cc-) wins: a project can keep the prefix of its role (a Claude workspace
+# that writes PowerShell stays cc-) while it uses the powershell template. Else the prefix of the
+# recorded template (ps-).
 _rn_template_prefix() {
-    local t=""
-    if [[ -f "$1/.mkproj" ]]; then t="$(jq -r '.template_name // empty' "$1/.mkproj" 2>/dev/null || true)"; fi
+    local t="" p=""
+    if [[ -f "$1/.mkproj" ]]; then
+        p="$(jq -r '.name_prefix // empty' "$1/.mkproj" 2>/dev/null || true)"
+        if [[ "$p" =~ ^[a-z][a-z0-9]*-$ ]]; then printf '%s\n' "$p"; return 0; fi
+        t="$(jq -r '.template_name // empty' "$1/.mkproj" 2>/dev/null || true)"
+    fi
     if [[ -n "$t" ]]; then template_prefix "$t"; fi
     return 0
 }

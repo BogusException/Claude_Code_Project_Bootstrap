@@ -20,7 +20,7 @@ To list available templates:
 
 To create a project with a specific template:
 
-    mkproj --template mytemplate my_tool
+    mkproj --template mytemplate my-tool
 
 ## 2. Changing what new projects receive
 

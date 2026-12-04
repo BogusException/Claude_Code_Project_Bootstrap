@@ -3,28 +3,36 @@
 ## Create a Linux project
 
     cd ~/Projects
-    mkproj my_tool
+    mkproj my-tool
 
 For an existing empty directory, cd into it and run mkproj with no name.
 Only missing scaffold files are generated. Live or dirty repositories are refused.
 
 ## Inputs and options
 
-Names: 1-64 ASCII characters, starting with a lowercase letter and followed by
-lowercase letters, digits, underscores, or hyphens. Hyphens cannot appear at the
-end or consecutively (e.g. `my--tool`). Python source directories under `src/`
-automatically convert hyphens to underscores (`claude-skill-goal` ->
-`src/claude_skill_goal/`). Python keywords, uppercase, punctuation, whitespace,
-control characters, Unicode lookalikes, and longer names are rejected.
+Names (kebab-case): 1-64 ASCII characters, starting with a lowercase letter and
+followed by lowercase letters, digits, or hyphens. Hyphens cannot appear at the
+end or consecutively (e.g. `my--tool`). Underscores are refused for a new project
+(`my_tool` -> use `my-tool`). The Python package under `src/` is the name with
+hyphens turned into underscores (`claude-skill-goal` -> `src/claude_skill_goal/`),
+so the folder, the repo and the package never disagree. Python keywords, uppercase,
+punctuation, whitespace, control characters, Unicode lookalikes, and longer names
+are rejected. Folders made before this rule (with an underscore) keep working with
+every command except a new setup. A name starts with the prefix of what the project
+is: `cc-` (Claude Code), `cx-` (Codex), `ps-` (powershell template).
+A project that must keep a prefix other than its template's sets
+`"name_prefix": "cc-"` in `.mkproj` (for example a Claude workspace that writes
+PowerShell, which uses the powershell template but stays `cc-`). `mkproj audit` and
+`mkproj rename-prefix` use that prefix, not `ps-`.
 The full target path is limited to 2048 bytes. Invalid input fails before setup.
 
-    mkproj preview --agent=none my_tool
+    mkproj preview --agent=none my-tool
     mkproj diagnose
     mkproj test
-    mkproj --no-global --agent=claude my_tool
-    mkproj --no-global --agent=codex my_tool
-    mkproj --no-global --agent=none my_tool
-    mkproj --template claude-code my_tool   # select a named template
+    mkproj --no-global --agent=claude my-tool
+    mkproj --no-global --agent=codex my-tool
+    mkproj --no-global --agent=none my-tool
+    mkproj --template claude-code my-tool   # select a named template
     mkproj --list-templates                 # print available templates
     mkproj ps-my-tool                       # PowerShell project (see "PowerShell projects")
 
@@ -104,6 +112,34 @@ was specified, offers optional global setup (default No), and shows a final plan
 New directories are created only after preflight confirmations. Existing origins
 are never rewritten and unrelated bare collisions abort without changes.
 
+## Remote connect scripts
+
+    mkproj connect [DIR] [--agent=claude|codex|none]
+
+Setup writes two scripts into the project root. `mkproj connect` writes them again,
+or writes them for an older project.
+
+1. `connect.ps1` for Windows (Windows PowerShell 5.1 and PowerShell 7).
+2. `connect.sh` for Linux and macOS.
+
+Each script runs `ssh -t USER@HOST` and then `screen -dRR -S NAME-rc` on the mkproj
+host. That opens the screen session, or re-attaches to it, and runs the agent in the
+project folder: `claude remote-control` (for a Codex project, `codex`). Close the
+window to leave the session running. Run the script again to return to it.
+
+The values are fixed when the script is written, so one generator serves every project name:
+
+1. Host and user: `~/.config/mkproj/remote.conf` (`host=`, `user=`). mkproj creates it from this
+   machine the first time, and prints it. `MKPROJ_REMOTE_HOST` and `MKPROJ_REMOTE_USER` override
+   it, when the script is written and when it runs. Set `MKPROJ_CONFIG_DIR` to use another folder.
+2. Folder: the project folder on the host. `~/Projects/NAME` is written as `~/Projects/NAME`.
+3. Session: `NAME-rc`. It differs from `NAME`, the name of the session that setup starts.
+
+The scripts name the host, so `connect.ps1` and `connect.sh` are in the project `.gitignore`
+and never reach a remote. A client that mounts the project folder runs them from there.
+A script you edited is copied to `backups/connect-TIMESTAMP/` (verified) before it is
+replaced. Run `mkproj connect` again after you rename the project folder or change `remote.conf`.
+
 ## Verification and launch
 
 The project `.venv` interpreter is verified before dependency installation.
@@ -131,7 +167,7 @@ See reliability.md for backups, recovery, failure handling, and guard limitation
 
 After upgrading mkproj, update a single project:
 
-    cd ~/Projects/my_tool && mkproj update
+    cd ~/Projects/my-tool && mkproj update
 
 Update every mkproj-managed project under a directory:
 
@@ -180,7 +216,7 @@ further changes.
 By default mkproj does not touch `~/.claude/keybindings.json`. Pass
 `--keybindings` to install or update it from the bundled template:
 
-    mkproj --keybindings my_tool
+    mkproj --keybindings my-tool
 
 The template is at `templates/global/keybindings.json`. mkproj records the installed
 hash in `~/.claude/keybindings.json.last-installed-hash` and updates the file

@@ -16,6 +16,10 @@ htmlcov/
 .coverage
 coverage.xml
 
+# Remote connect scripts (written by mkproj connect; they name the host)
+connect.ps1
+connect.sh
+
 # Environment & secrets
 .env
 .env.*

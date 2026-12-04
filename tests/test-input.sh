@@ -22,6 +22,8 @@ reject() {
 }
 printf -v name64 'a%063d' 0
 for name in a my_tool agent2024 my-tool a-b-c claude-skill-goal "$name64"; do accept validate_name "$name"; done
+for name in a agent2024 my-tool a-b-c cc-connectwise claude-skill-goal "$name64"; do accept validate_new_name "$name"; done
+for name in my_tool cc-connectwise_clean a_b _a A-b my--tool my-tool- import; do reject validate_new_name "$name"; done
 for name in "" MyTool UPPER _bad 2bad tool- my--tool "my tool" " bad" "bad " "bad.name" "bad/name" "../escape" 'bad\name' 'a;touch marker' 'a$(touch marker)' $'a\nb' $'a\rb' $'a\tb' $'a\033b' "café" "ａｂｃ" "${name64}a"; do
     reject validate_name "$name"
 done
@@ -32,6 +34,8 @@ printf -v huge '%010000d' 0
 reject validate_name "a$huge"
 accept validate_cli_args
 for arg in --help -h --usage --test my_tool; do accept validate_cli_args "$arg"; done
+accept validate_cli_args connect
+accept validate_cli_args connect /tmp/some-dir --agent=codex
 accept validate_cli_args --test --template powershell
 accept validate_cli_args --template powershell --test
 reject validate_cli_args --help --template powershell
@@ -182,12 +186,16 @@ fi
 [[ ! -e "$scratch/calls" && ! -e "$scratch/work/valid_name" ]] || exit 1
 count=$((count + 1))
 # Valid CLI names must actually reach the first confirmation, not fail validation.
-for valid in a my_tool my-tool "$name64"; do
+for valid in a cc-connectwise my-tool "$name64"; do
     output="$(cd "$scratch/work" && STY=isolated PATH="$scratch/bin:$PATH" bash "$ROOT/bootstrap.sh" "$valid" <<< n 2>&1)" && exit 1
     [[ "$output" == *"Aborted."* ]] || { err "FAIL: valid CLI name rejected before confirmation"; exit 1; }
     [[ ! -e "$scratch/calls" && ! -e "$scratch/work/$valid" ]] || exit 1
     count=$((count + 1))
 done
+# An underscore name is refused at the first step, with the hyphen spelling suggested.
+output="$(cd "$scratch/work" && STY=isolated PATH="$scratch/bin:$PATH" bash "$ROOT/bootstrap.sh" my_tool <<< y 2>&1)" && exit 1
+[[ "$output" == *"Try: my-tool"* && "$output" != *"Aborted."* && ! -e "$scratch/work/my_tool" ]] || { err "FAIL: underscore name was not refused"; exit 1; }
+count=$((count + 1))
 # Every help spelling exits cleanly with no setup side effects.
 for option in --help -h --usage; do
     (cd "$scratch/work" && PATH="$scratch/bin:$PATH" bash "$ROOT/bootstrap.sh" "$option") >/dev/null

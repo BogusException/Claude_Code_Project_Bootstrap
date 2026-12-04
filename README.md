@@ -3,14 +3,14 @@
 mkproj scaffolds Linux Python projects with Git, a project `.venv`, Claude Code
 hooks, shared CLAUDE.md instructions, and an AGENTS.md pointer for Codex.
 
-    mkproj my_tool    # run from a parent directory -- creates the folder
+    mkproj my-tool    # run from a parent directory -- creates the folder
     mkproj            # run from inside an empty directory -- adopts the folder name
 
     # From a parent directory -- mkproj creates the folder
-    cd ~/Projects && mkproj my_tool
+    cd ~/Projects && mkproj my-tool
 
     # From inside an existing empty directory -- folder name is adopted
-    mkdir ~/Projects/my_tool && cd ~/Projects/my_tool && mkproj
+    mkdir ~/Projects/my-tool && cd ~/Projects/my-tool && mkproj
 
 Bootstrap refuses real project commits, dirty tracked files, staged changes,
 nested repositories, detached HEAD, conflicting origins, and unrelated
@@ -22,16 +22,16 @@ A lot more is possible. Some of what's available:
 
 **Create a project**
 
-    mkproj my_tool                         # create project in a new folder
+    mkproj my-tool                         # create project in a new folder
     mkproj                                 # adopt current directory name as project name
-    mkproj --agent=claude my_tool          # scaffold and launch Claude Code (default)
-    mkproj --agent=codex my_tool           # scaffold and launch Codex
-    mkproj --agent=none my_tool            # scaffold only, no agent launch
-    mkproj --no-global my_tool             # skip global shell/hook configuration
-    mkproj --keybindings my_tool           # install managed terminal keybindings
-    mkproj --template claude-code my_tool  # use a specific named template
+    mkproj --agent=claude my-tool          # scaffold and launch Claude Code (default)
+    mkproj --agent=codex my-tool           # scaffold and launch Codex
+    mkproj --agent=none my-tool            # scaffold only, no agent launch
+    mkproj --no-global my-tool             # skip global shell/hook configuration
+    mkproj --keybindings my-tool           # install managed terminal keybindings
+    mkproj --template claude-code my-tool  # use a specific named template
     mkproj ps-my-tool                      # PowerShell project: a ps- name picks the powershell template
-    mkproj --dry-run my_tool               # show what would happen, touch nothing
+    mkproj --dry-run my-tool               # show what would happen, touch nothing
 
 **Templates**
 
@@ -77,9 +77,14 @@ and `docs/powershell.md`. A name that starts with `ps-` selects it. See docs/usa
 
     mkproj --accept --file PATH            # accept the template version of a conflicted file
 
-Names: 1-64 lowercase letters/digits/underscores/hyphens, starting with a letter.
-No trailing or consecutive hyphens. No Python keywords. When adopting a directory,
-the folder name is validated by the same rules.
+Names: kebab-case. 1-64 lowercase letters/digits/hyphens, starting with a letter.
+No underscores (`my_tool` -> `my-tool`), no trailing or consecutive hyphens, no Python
+keywords. Older folders with an underscore keep working. The Python package under `src/`
+uses underscores (`my-tool` -> `src/my_tool/`).
+
+Remote access: every new project gets `connect.ps1` (Windows) and `connect.sh` (Linux). They
+open or re-attach to a screen session on this host that runs `claude remote-control` in the
+project. `mkproj connect [DIR]` writes them for an older project. See docs/usage.md.
 
 ## What goes beyond "copy files and make folders"
 

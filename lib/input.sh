@@ -9,7 +9,7 @@ validate_name() {
         return 1
     fi
     if [[ ! "$name" =~ ^[a-z][a-z0-9_-]*$ ]]; then
-        err "Project name must start with a-z and contain only a-z, 0-9, underscore, or hyphen."
+        err "Project name must start with a-z and contain only a-z, 0-9, and hyphen (older names may also have an underscore)."
         return 1
     fi
     if [[ "$name" == *- ]]; then
@@ -25,6 +25,18 @@ validate_name() {
             err "Project name must not be a Python reserved keyword."
             return 1 ;;
     esac
+}
+
+# validate_new_name NAME -- the rule for a project name created now (setup).
+# Folder, repo and project names are kebab-case: lowercase a-z, 0-9 and single hyphens. An underscore
+# is refused. validate_name still accepts one, so projects made earlier keep working with every other
+# command. The Python package under src/ is the name with hyphens turned into underscores.
+validate_new_name() {
+    validate_name "$1" || return 1
+    if [[ "$1" == *_* ]]; then
+        err "Project names use hyphens, not underscores. Try: ${1//_/-}"
+        return 1
+    fi
 }
 
 parse_args() {
@@ -77,6 +89,7 @@ parse_args() {
             audit)    set -- --audit         "${@:2}" ;;
             protect)  set -- --protect       "${@:2}" ;;
             unprotect) set -- --unprotect    "${@:2}" ;;
+            connect)  set -- --connect       "${@:2}" ;;
             tiers)    set -- --list-tiers    "${@:2}" ;;
             test)     set -- --test          "${@:2}" ;;
             diagnose) set -- --doctor        "${@:2}" ;;
@@ -123,7 +136,7 @@ parse_args() {
             --help|-h|--usage|--test|--doctor|--diagnose|--dry-run|--update|--scan|--status|\
             --pending|--adopt|--migrate|--version|--safe-update|--check|--report|--accept|\
             --restore-infra|--list-tiers|--list-templates|--reap|--rename-prefix|--dedupe-md|\
-            --audit|--protect|--unprotect)
+            --audit|--protect|--unprotect|--connect)
                 [[ "$mode_seen" == false ]] || { err "Choose one command mode."; return 1; }
                 mode_seen=true
                 case "$arg" in
@@ -151,6 +164,7 @@ parse_args() {
                     --audit)                MODE=audit ;;
                     --protect)              MODE=protect ;;
                     --unprotect)            MODE=unprotect ;;
+                    --connect)              MODE=connect ;;
                 esac ;;
             --agent=claude|--agent=codex|--agent=none)
                 [[ "$agent_seen" == false ]] || { err "Duplicate agent option."; return 1; }
@@ -240,7 +254,7 @@ parse_args() {
     # scan/status/pending/check/safe-update/report/restore-infra/list-tiers
     # accept a dir arg (not validated as a project name)
     case "$MODE" in
-        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate|reap|rename-prefix|dedupe-md|audit|protect|unprotect)
+        scan|status|pending|check|safe-update|report|restore-infra|list-tiers|migrate|reap|rename-prefix|dedupe-md|audit|protect|unprotect|connect)
             if [[ "$HAS_PROJECT_ARG" == true ]]; then
                 SCAN_DIR="$PROJECT_ARG"
                 HAS_PROJECT_ARG=false

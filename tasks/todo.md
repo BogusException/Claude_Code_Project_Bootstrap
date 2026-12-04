@@ -25,12 +25,16 @@ These change other projects. Each needs per-project review or confirmation by de
 - [ ] **Phase 1 REVIEW group: 15 projects.** Hand-review each per `responses/internal/phase1-inventory.md` section 3.
 - [ ] **Phase 2: adopt non-Claude git projects** (17 candidates, inventory section 4). Run `mkproj adopt --no-global` per project, interactive.
 - [ ] **Resolve `both_changed` and `gone` files** in model_router, claude_skills, cc-accelo, pfsense_wazuh, claude-skill-goal (see `responses/internal/migrate-pilot-findings.md`).
+- [ ] **`mkproj rename FROM_ABS_PATH TO_ABS_PATH`**: one command that renames a project completely. Run it from outside the folder. Steps, in order: refuse when either path is inside the other, when a `claude` or `codex` process or a screen session uses the folder, or when the target exists; commit and push any pending change first; move the folder; move the bare repo in `~/Repositories/` to the new name and repoint `origin` (and `pushurl`); rewrite the old path inside `.venv/` (`pyvenv.cfg`, `bin/*`), `.mkproj`, `.claude/settings*.json`, `.git/config`; rename the Python package `src/<old_module>/` and replace the old project name and module name in text files; move the Claude state (`~/.claude/projects/<encoded old path>`, the entry in `~/.claude.json`) so history and trust follow; set `name_prefix` when the new name's prefix differs from the template's; run `mkproj connect` for the new folder; verify (git status, venv imports, `claude -p` starts); every file backed up first and an undo log written. New name must pass `validate_new_name`. Reuse `_rename_apply_one` in `lib/rename.sh`. After it exists, `rename-prefix` and the underscore-to-hyphen cleanup of older folders should call it.
+- [ ] **Audit finding for underscore folder names** (propose the hyphen name) once `mkproj rename` exists.
+- [ ] **Python tutorial overlay for PS projects**, only when a project needs it (script with all options, pytest, lint, docs page).
 - [ ] **Migrate arkitekton (was auto-brain) from v2.1.0**, after its active session ends.
 - [ ] **Run `mkproj update`** to push the pending template_changed files into migrated projects.
 - [ ] **Run the TODO-B, TODO-A, TODO-E sweeps** with `--apply` once the dry-run output looks right.
 
 ## Done
 
+- **v3.7.0**: `mkproj connect` and `connect.ps1` / `connect.sh` for every project; kebab-case rule for new names; `name_prefix` in `.mkproj`.
 - **v3.6.0**: Codex projects get a full `AGENTS.md` (generated from `CLAUDE.md` by `build-templates.sh`, every template) instead of a pointer to a missing `CLAUDE.md`.
 - **v3.5.1**: template menu asked once (choice passed through the screen relaunch); agent menu lists only installed agents and names the project and template.
 - **v3.5.0**: `powershell` template (ps- prefix) built from claude-code + `overlays/powershell` by `scripts/build-templates.sh`; tutorial `program.ps1` for 5.1 and 7, Pester tests, PSScriptAnalyzer rules; `.mkproj` records `template_name`; audit and rename-prefix keep `ps-`; `--test --template`; auto-test hook runs Pester.

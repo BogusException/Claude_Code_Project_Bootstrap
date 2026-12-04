@@ -8,7 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
-MKPROJ_VERSION="3.6.0"
+MKPROJ_VERSION="3.7.0"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -42,6 +42,7 @@ source "$BOOTSTRAP_DIR/lib/defaults.sh"
 source "$BOOTSTRAP_DIR/lib/agent.sh"
 source "$BOOTSTRAP_DIR/lib/dedupe.sh"
 source "$BOOTSTRAP_DIR/lib/audit.sh"
+source "$BOOTSTRAP_DIR/lib/connect.sh"
 CREATED_FILES=()
 TEST_ROOT=""
 TEST_PARENT=""
@@ -77,6 +78,7 @@ SYNOPSIS
        mkproj audit   [DIR] [--quiet] [--porcelain] [--exclude NAME]...
        mkproj protect [DIR]
        mkproj unprotect [DIR]
+       mkproj connect [DIR] [--agent=claude|codex|none]
        mkproj preview [--no-global] [--agent=claude|codex|none] [NAME]
        mkproj diagnose [NAME]
        mkproj diagnose --hooks [SETTINGS_JSON]
@@ -303,6 +305,20 @@ MODES
               the file up in backups/ (verified copy), then deletes it. Symlinked
               files are never touched.
 
+       connect [DIR] [--agent=claude|codex|none]
+              Write connect.ps1 (Windows PowerShell 5.1 and 7) and connect.sh
+              (Linux, macOS) into the project. Each script runs ssh to this
+              host, then opens or re-attaches to a screen session named
+              NAME-rc that runs the agent in the project folder: claude
+              remote-control (codex: codex). Setup does this for every new
+              project; run connect for an older project, or again after the
+              host, the user or the folder name changes. The host and user come
+              from ~/.config/mkproj/remote.conf (created from this machine on
+              first use; MKPROJ_REMOTE_HOST and MKPROJ_REMOTE_USER override).
+              The scripts name the host, so they are listed in the project
+              .gitignore. A script you edited is backed up to
+              backups/connect-TIMESTAMP/ before it is replaced.
+
        preview [--no-global] [--agent=claude|codex|none] [NAME]
               Show what would be created or changed without writing anything.
 
@@ -360,51 +376,57 @@ ENVIRONMENT
                      interactive agent launches.
 
 NAMES
-       Project names: 1-64 ASCII characters, starting a-z, followed by
-       a-z, 0-9, underscore, or hyphen (no trailing or consecutive hyphens).
+       New project names are kebab-case: 1-64 ASCII characters, starting
+       a-z, followed by a-z, 0-9 or hyphen (no trailing or consecutive
+       hyphens, no underscore; my_tool is refused, my-tool is right).
        Python keywords are refused. Full project paths are limited to 2048
-       bytes. When the name contains hyphens, the Python module directory
-       under src/ uses underscores (e.g. my-tool -> src/my_tool/).
+       bytes. The Python module directory under src/ is the name with
+       hyphens turned into underscores (my-tool -> src/my_tool/). Names made
+       before this rule keep working with every command except new setup.
+       A folder prefix says what the project is: cc- (Claude Code), cx-
+       (Codex), or the prefix of its template (ps- for powershell). A
+       project that must keep another prefix sets "name_prefix": "cc-" in
+       .mkproj, and audit and rename-prefix use it.
 
 EXAMPLES
        # Bootstrap a new project
-       cd ~/Projects && mkproj my_app
+       cd ~/Projects && mkproj my-app
 
        # Bootstrap with keybindings installed
        mkproj --keybindings my_app
 
        # Update a single project
-       cd ~/Projects/my_app && mkproj update
+       cd ~/Projects/my-app && mkproj update
 
        # Update all projects under ~/Projects
        mkproj scan ~/Projects
 
        # Check for directive/infrastructure issues without writing
-       mkproj check ~/Projects/my_app
+       mkproj check ~/Projects/my-app
 
        # Run safe (infrastructure-only) updates non-interactively
-       mkproj update ~/Projects/my_app --safe --yes
+       mkproj update ~/Projects/my-app --safe --yes
 
        # Write a full issue report to the project directory
-       mkproj report ~/Projects/my_app
+       mkproj report ~/Projects/my-app
 
        # Force-update a single file (use after reviewing report output)
-       mkproj update ~/Projects/my_app --force-file CLAUDE.md
+       mkproj update ~/Projects/my-app --force-file CLAUDE.md
 
        # Accept your version of a file and stop flagging it
-       mkproj accept ~/Projects/my_app --file .claude/rules/security.md
+       mkproj accept ~/Projects/my-app --file .claude/rules/security.md
 
        # Restore deleted infrastructure files
-       mkproj restore ~/Projects/my_app
+       mkproj restore ~/Projects/my-app
 
        # Show all tracked files with tiers and status
-       mkproj tiers ~/Projects/my_app
+       mkproj tiers ~/Projects/my-app
 
        # See what would change without touching anything
        mkproj status ~/Projects
 
        # Check environment and project health
-       mkproj diagnose ~/Projects/my_app
+       mkproj diagnose ~/Projects/my-app
 
        # Enroll an existing project
        cd ~/Projects/legacy_project && mkproj adopt
@@ -434,7 +456,7 @@ initialize() {
           "$MODE" == check || "$MODE" == safe-update || "$MODE" == report || \
           "$MODE" == restore-infra || "$MODE" == list-tiers || \
           "$MODE" == migrate || "$MODE" == reap || "$MODE" == rename-prefix || "$MODE" == dedupe-md || \
-          "$MODE" == audit || "$MODE" == protect || "$MODE" == unprotect ]]; then
+          "$MODE" == audit || "$MODE" == protect || "$MODE" == unprotect || "$MODE" == connect ]]; then
         # For single-project maintenance modes, resolve PROJECT_DIR from SCAN_DIR
         # so we can read .mkproj and set TEMPLATE_DIR. TEMPLATE_DIR must be set
         # before template_to_project_path and project_to_template_path are called,
@@ -455,6 +477,7 @@ initialize() {
         export GIT_COMMITTER_NAME="Bootstrap test" GIT_COMMITTER_EMAIL="test@example.invalid"
         TEST_PARENT="$(realpath "${TMPDIR:-/tmp}")"
         TEST_ROOT="$(mktemp -d "$TEST_PARENT/mkproj-test.XXXXXXXX")"
+        export MKPROJ_CONFIG_DIR="$TEST_ROOT/config"   # connect_write must not touch the real ~/.config
         PROJECT_NAME=mkproj_test
         PROJECT_DIR="$TEST_ROOT/$PROJECT_NAME"
         BARE_REPO="$TEST_ROOT/repositories/$PROJECT_NAME.git"
@@ -483,6 +506,7 @@ initialize() {
         if [[ "$MODE" != doctor && "$MODE" != diagnose-hooks && "$MODE" != accept ]]; then validate_name "$PROJECT_NAME"; fi
     fi
     validate_project_path "$PROJECT_DIR"
+    if [[ "$MODE" == setup ]]; then validate_new_name "$PROJECT_NAME" || return 1; fi
     # Resolve template (skip for modes that don't create a project)
     local _relaunch_args=("$@")
     if [[ "$MODE" == setup || "$MODE" == test ]]; then
@@ -924,6 +948,9 @@ phase6_structure() {
         log "  src/$MODULE_NAME/ exists — skipping"
     fi
 
+    # connect.ps1 and connect.sh name the host, so they are git-ignored and not in CREATED_FILES.
+    connect_write "$PROJECT_DIR" "$(install_agent)" || warn "connect scripts were not written. Run: mkproj connect $PROJECT_DIR"
+
     log "  responses/ ready (private, git-ignored)"
 }
 
@@ -1199,6 +1226,8 @@ phase9_test_validate() {
     check "run.sh"              "$PROJECT_DIR/run.sh"
     check "test.sh"             "$PROJECT_DIR/test.sh"
     check ".env.example"        "$PROJECT_DIR/.env.example"
+    check "connect.ps1"         "$PROJECT_DIR/connect.ps1"
+    check "connect.sh"          "$PROJECT_DIR/connect.sh"      x
 
     # Directories
     check "src/${PROJECT_NAME//-/_}/"   "$PROJECT_DIR/src/${PROJECT_NAME//-/_}"  d
@@ -1628,6 +1657,17 @@ run_dedupe_md_mode() {
     dedupe_md "$target" "$MIGRATE_APPLY"
 }
 
+run_connect_mode() {
+    local target agent
+    target="$(realpath -- "$PROJECT_DIR")" || return 1
+    [[ -d "$target" ]] || { err "Not a directory: $target"; return 1; }
+    case "${LAUNCH_AGENT:-ask}" in
+        claude|codex|none) agent="$LAUNCH_AGENT" ;;
+        *) agent="$(registry_agent "$target")" ;;
+    esac
+    connect_write "$target" "${agent:-none}"
+}
+
 run_adopt_mode() {
     local target="$PROJECT_DIR"
     [[ -d "$target" ]] || { err "Not a directory: $target"; return 1; }
@@ -1726,6 +1766,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         dedupe-md)       run_dedupe_md_mode ;;
         audit)           run_audit_mode || exit $? ;;
         protect|unprotect) run_protect_mode ;;
+        connect)         run_connect_mode || exit $? ;;
         *)               main ;;
     esac
 fi

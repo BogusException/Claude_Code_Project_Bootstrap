@@ -1181,6 +1181,144 @@ HAS_PESTER = pwsh_has("Pester", "5.0")
 HAS_ANALYZER = pwsh_has("PSScriptAnalyzer")
 
 
+class ConnectAndNameTests(unittest.TestCase):
+    """mkproj connect (connect.ps1 / connect.sh), the kebab-case rule for new names, name_prefix."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="mkproj-connect-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+        self.env = {"MKPROJ_CONFIG_DIR": str(self.base/"cfg"), "MKPROJ_REMOTE_HOST": None, "MKPROJ_REMOTE_USER": None,
+                    "MKPROJ_STATE_DIR": str(self.base/"state")}
+
+    def conf(self, host="beastie.example", user="pat"):
+        (self.base/"cfg").mkdir(exist_ok=True)
+        (self.base/"cfg/remote.conf").write_text(f"host={host}\nuser={user}\n")
+
+    def project(self, name="cc-demo", gitignore=True):
+        path = self.base/name
+        path.mkdir()
+        if gitignore:
+            (path/".gitignore").write_text(".env\n")
+        return path
+
+    def connect(self, path, *extra, ok=True, env=None):
+        return command("bash", ROOT/"bootstrap.sh", "connect", path, *extra, env={**self.env, **(env or {})}, ok=ok)
+
+    def test_writes_both_scripts_with_the_project_values(self):
+        self.conf()
+        path = self.project()
+        self.connect(path)
+        ps1 = (path/"connect.ps1").read_text()
+        sh = (path/"connect.sh").read_text()
+        self.assertIn("[string]$HostName = 'beastie.example'", ps1)
+        self.assertIn("[string]$User = 'pat'", ps1)
+        self.assertIn("[string]$Session = 'cc-demo-rc'", ps1)
+        self.assertIn(f"[string]$RemoteDir = '{path}'", ps1)
+        self.assertIn("[string]$AgentCommand = 'claude remote-control'", ps1)
+        self.assertIn("HOST=\"${MKPROJ_REMOTE_HOST:-beastie.example}\"", sh)
+        self.assertIn("SESSION='cc-demo-rc'", sh)
+        self.assertNotIn("@@", ps1 + sh)
+        self.assertTrue(os.access(path/"connect.sh", os.X_OK))
+        command("bash", "-n", path/"connect.sh")
+        self.assertEqual((path/".gitignore").read_text().split(), [".env", "connect.ps1", "connect.sh"])
+        for data in (ps1.encode(), sh.encode()):
+            data.decode("ascii")
+            self.assertNotIn(b"\r", data)
+
+    def test_the_usual_projects_folder_is_written_with_a_tilde(self):
+        self.conf()
+        home = self.base/"home"
+        (home/"Projects").mkdir(parents=True)
+        path = home/"Projects/cc-demo"
+        path.mkdir()
+        self.connect(path, env={"HOME": str(home)})
+        self.assertIn("REMOTE_DIR='~/Projects/cc-demo'", (path/"connect.sh").read_text())
+
+    def test_conf_file_is_created_and_env_overrides_it(self):
+        path = self.project()
+        self.connect(path)
+        conf = (self.base/"cfg/remote.conf").read_text()
+        self.assertRegex(conf, r"(?m)^host=\S+$")
+        self.assertRegex(conf, r"(?m)^user=\S+$")
+        self.connect(path, env={"MKPROJ_REMOTE_HOST": "other.example", "MKPROJ_REMOTE_USER": "sam"})
+        self.assertIn("[string]$HostName = 'other.example'", (path/"connect.ps1").read_text())
+        self.assertIn("[string]$User = 'sam'", (path/"connect.ps1").read_text())
+        self.conf(host="bad host", user="pat")
+        result = self.connect(path, ok=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("host is missing or not valid", result.stderr)
+
+    def test_codex_project_runs_codex_and_agent_comes_from_mkproj_file(self):
+        self.conf()
+        path = self.project("cx-demo")
+        (path/".mkproj").write_text(json.dumps({"format": 1, "agent": "codex", "files": {}}))
+        self.connect(path)
+        self.assertIn("[string]$AgentCommand = 'codex'", (path/"connect.ps1").read_text())
+        self.connect(path, "--agent=claude")
+        self.assertIn("[string]$AgentCommand = 'claude remote-control'", (path/"connect.ps1").read_text())
+
+    def test_rerun_keeps_files_and_an_edited_script_is_backed_up(self):
+        self.conf()
+        path = self.project()
+        self.connect(path)
+        before = (path/"connect.sh").read_text()
+        self.connect(path)
+        self.assertFalse((path/"backups").exists())
+        (path/"connect.sh").write_text(before + "# my edit\n")
+        self.connect(path)
+        self.assertEqual((path/"connect.sh").read_text(), before)
+        saved = list((path/"backups").glob("connect-*/connect.sh"))
+        self.assertEqual(len(saved), 1)
+        self.assertIn("# my edit", saved[0].read_text())
+        self.assertEqual((path/".gitignore").read_text().split().count("connect.sh"), 1)
+
+    def test_rejects_a_folder_name_the_scripts_cannot_carry(self):
+        self.conf()
+        path = self.project("Bad Name")
+        result = self.connect(path, ok=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a valid project name", result.stderr)
+
+    def test_powershell_script_parses(self):
+        pwsh = shutil.which("pwsh")
+        if not pwsh:
+            self.skipTest("pwsh is not installed")
+        self.conf()
+        path = self.project()
+        self.connect(path)
+        result = command(pwsh, "-NoProfile", "-Command",
+                         "$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($env:F,[ref]$null,[ref]$e);$e.Count",
+                         env={"F": str(path/"connect.ps1")})
+        self.assertEqual(result.stdout.strip(), "0")
+
+    def test_new_names_use_hyphens_and_old_ones_still_work(self):
+        result = command("bash", ROOT/"bootstrap.sh", "my_tool", cwd=self.base, env=self.env, data="", ok=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Try: my-tool", result.stderr)
+        self.assertFalse((self.base/"my_tool").exists())
+        old = fixture_repo(self.base/"old_tool")
+        result = command("bash", ROOT/"bootstrap.sh", "audit", old, "--porcelain", env=self.env, ok=False)
+        self.assertNotIn("Try:", result.stderr)
+
+    def test_name_prefix_in_mkproj_overrides_the_template_prefix(self):
+        fleet = self.base/"fleet"; fleet.mkdir()
+        def project(name, **fields):
+            path = fixture_repo(fleet/name)
+            (path/"CLAUDE.md").write_text("mine\n")
+            git(path, "add", "-A"); git(path, "commit", "-qm", "setup")
+            (path/".mkproj").write_text(json.dumps({"format": 1, "mkproj_version": "9.9.9", "files": {},
+                                                    "agent": "claude", "template_name": "powershell", **fields}))
+        project("cc-keeper", name_prefix="cc-")
+        project("keeper", name_prefix="cc-")
+        project("ps-plain")
+        project("ps-bad", name_prefix="bad")
+        project("bad", name_prefix="bad")
+        result = command("bash", ROOT/"bootstrap.sh", "audit", fleet, "--porcelain", env=self.env, ok=False)
+        renames = {row[1]: row[2] for row in (line.split("\t") for line in result.stdout.splitlines()) if row[0] == "RENAME"}
+        self.assertEqual(renames, {"keeper": "keeper -> cc-keeper", "bad": "bad -> ps-bad"})
+
+
 class PowerShellTemplateTests(unittest.TestCase):
     """templates/powershell: built from claude-code plus overlays/powershell, ps- prefix, Pester."""
 
