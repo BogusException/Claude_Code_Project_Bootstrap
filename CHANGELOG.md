@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.7.0] - 2026-12-04
+## [3.7.0] - 2026-12-04 -- CRC32(bootstrap.sh) `4d1ea5c6`
 
 ### Added
 - `mkproj connect [DIR] [--agent=claude|codex|none]` and the same step in setup: writes `connect.ps1` (Windows PowerShell 5.1 and 7) and `connect.sh` (Linux, macOS) into the project root. Each script runs ssh to the mkproj host and opens or re-attaches to the screen session `NAME-rc`, which runs `claude remote-control` (Codex: `codex`) in the project folder. Host and user come from `~/.config/mkproj/remote.conf` (created on first use; `MKPROJ_REMOTE_HOST` and `MKPROJ_REMOTE_USER` override). The folder name is read when the script is written, so one generator serves every project. The scripts name the host, so they are in the project `.gitignore`. An edited script is backed up before it is replaced.
