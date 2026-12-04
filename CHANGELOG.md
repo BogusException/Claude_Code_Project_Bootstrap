@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.4.0] - 2026-12-03 -- CRC32(bootstrap.sh) `eccd0735`
 
 ### Added
 - `mkproj audit [DIR] [--quiet] [--porcelain] [--exclude NAME]...`: fleet audit, report only. One walker over one project or a folder of many. Findings: UNMANAGED, DRIFT, RENAME, AMBIGUOUS, NOAGENT. A BLOCKED line gives the reason a project could not be changed (uncommitted changes, live `claude` or `codex` session, held lock, not a git repository). Exit 0 clean, 2 findings. A full run over 109 folders takes about 6 seconds.

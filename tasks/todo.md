@@ -10,7 +10,7 @@ Method (permanent): beastie is a client. `mkproj` runs from the `~/Apps/project-
 
 ## Next up (recommended order)
 
-- [ ] **Fleet audit** (direction in `CLAUDE.md`; plan in `~/Projects/cc-proj-cleanup/docs/mkproj-plan.md` section 7). Step 1 built 2026-12-03 and not released: `mkproj audit`, `protect`, `unprotect`, ledger in `.mkproj`, gates (dirty, live session, lock, not git), 9 tests. Next: (b) rename check with fix and `undo`, covering the history folder, stale venv paths, `venv` as well as `.venv`, a bare repo with another name, `projectName`; (c) template sync check; (d) purpose block; (e) session-start hook. Open question for the user: 7 of 42 proposed renames fail `validate_name` (capitals, spaces). Relax the rule for existing folders?
+- [ ] **Fleet audit** (direction in `CLAUDE.md`; plan in `~/Projects/cc-proj-cleanup/docs/mkproj-plan.md` section 7). Step 1 released in v3.4.0: `mkproj audit`, `protect`, `unprotect`, ledger in `.mkproj`, gates (dirty, live session, lock, not git), 9 tests. Next: (b) rename check with fix and `undo`, covering the history folder, stale venv paths, `venv` as well as `.venv`, a bare repo with another name, `projectName`; (c) template sync check; (d) purpose block; (e) session-start hook. Open question for the user: 7 of 42 proposed renames fail `validate_name` (capitals, spaces). Relax the rule for existing folders?
 - [ ] **Fix the ineffective deny rules** in generated `.claude/settings.json`: `Write(**/secrets/**)`, `Write(**/*.pem)`, `Write(**/*.key)` are not matched by Claude Code (only `Edit(path)` rules apply). Use `Edit(...)` and add `Read(...)` denies. Check `generate_settings_json`.
 - [ ] **Public cutover** (needs your yes): `git remote add public <github url>`, drop the GitHub push URL from origin, run `scripts/publish-public.sh` once. Public history still holds the old dev files unless you also want a fresh-history force push.
 - [ ] `mkproj dedupe-md --apply` on the 10 projects with a removable AGENTS.md (cc-accelo, cc-statusline, claude_skills, cx-goldmine, cx-todolist, gmail_incremental, model_router, ollama, pfsense_wazuh, syncro). mktg_leads needs `--agent=` first. wazuh-lab: hand review.
@@ -30,6 +30,8 @@ These change other projects. Each needs per-project review or confirmation by de
 - [ ] **Run the TODO-B, TODO-A, TODO-E sweeps** with `--apply` once the dry-run output looks right.
 
 ## Done
+
+- **v3.4.0**: `mkproj audit` (report only, fleet walker, gates for dirty tree, live session, lock, not git), `protect`, `unprotect`, ledger. 9 new tests.
 
 - **v3.3.1**: `diagnose --hooks` honors each hook's own timeout; `--test` works without tests/; `public-files.txt` and `scripts/publish-public.sh` (public/dev split tooling, not yet switched on). Mempalace hooks use an absolute path.
 - **v3.3.0**: `scan --privacy` + CI workflow, `diagnose --hooks` + hook timeout config, agent-choice filter, old-default overwrite, `dedupe-md`, `reap`, `rename-prefix`. 325 input checks, 65 reliability tests pass. Client updated.
