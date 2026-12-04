@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.5.0] - 2026-12-03
+## [3.5.0] - 2026-12-03 -- CRC32(bootstrap.sh) `6150fab0`
 
 ### Added
 - `powershell` template for PowerShell projects. A project name that starts with `ps-` picks it; `--template powershell` also works. It has everything in `claude-code` plus `src/program.ps1` (a commented tutorial script for Windows PowerShell 5.1 and PowerShell 7: help, `-WhatIf`/`-Confirm`, parameter sets, pipeline input, validation, begin/process/end, logging, retries, settings, `.env`, output formats, exit codes), `tests/program.Tests.ps1` (Pester, 18 tests), `test.ps1`, `PSScriptAnalyzerSettings.psd1`, `.editorconfig`, PowerShell rules in `.gitattributes` and `.gitignore`, `config/settings.json`, `docs/powershell.md`, and a PowerShell section in `CLAUDE.md`. `run.sh` and `test.sh` call `pwsh`.
