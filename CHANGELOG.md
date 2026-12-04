@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.4.1] - 2026-12-03
+## [3.4.1] - 2026-12-03 -- CRC32(bootstrap.sh) `c2e40fec`
 
 ### Fixed
 - `mkproj audit .` (or any relative path) reported "." as the project name and proposed `cc-.`. Audit and protect now resolve the path first.
