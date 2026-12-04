@@ -808,13 +808,19 @@ class AgentDefaultsDedupeTests(unittest.TestCase):
 
     # ---- TODO-C: historical default CRCs -------------------------------------------------
 
+    def test_version_shows_short_hash_in_a_clone(self):
+        version = re.search(r'^MKPROJ_VERSION="([^"]+)"', (ROOT/"bootstrap.sh").read_text(), re.M).group(1)
+        head = git(ROOT, "rev-parse", "--short=7", "HEAD").stdout.strip()
+        out = command("bash", ROOT/"bootstrap.sh", "--version").stdout.strip()
+        self.assertEqual(out, f"mkproj {version}+{head}")
+
     def test_crc32_matches_zlib_and_shipped_table_is_current(self):
         sample = ROOT/"templates/claude-code/project/CLAUDE.md"
         result = self.shell('crc32_file "$1"', sample)
         self.assertEqual(result.stdout.strip(), crc32_hex(sample.read_bytes()))
         table = json.loads((ROOT/"templates/.default-crcs.json").read_text())["templates"]["claude-code"]
         self.assertIn("3.0.0", table)
-        version = command("bash", ROOT/"bootstrap.sh", "--version").stdout.split()[1]
+        version = command("bash", ROOT/"bootstrap.sh", "--version").stdout.split()[1].split("+")[0]
         self.assertIn(version, table)
         for rel, tpl in (("CLAUDE.md", "project/CLAUDE.md"), (".claude/hooks/notify.sh", "claude/hooks/notify.sh"),
                          (".githooks/pre-commit", "git-hooks/pre-commit")):
@@ -1091,6 +1097,18 @@ class AuditTests(unittest.TestCase):
         self.repo("alpha", {"CLAUDE.md": "mine\n"})
         result = self.audit("--porcelain", ok=False, target=self.root/"alpha")
         self.assertEqual({r[1] for r in self.lines(result)}, {"alpha"})
+
+    def test_dot_target_reports_the_real_folder_name(self):
+        project = self.repo("alpha", {"CLAUDE.md": "mine\n"})
+        result = command("bash", ROOT/"bootstrap.sh", "audit", ".", "--porcelain", cwd=project,
+                         env={"MKPROJ_STATE_DIR": str(self.state)}, ok=False)
+        rows = {tuple(r[:2]): r[2] for r in self.lines(result)}
+        self.assertEqual(rows[("RENAME", "alpha")], "alpha -> cc-alpha")
+
+    def test_help_after_a_command_word_prints_usage(self):
+        for flag in ("--help", "-h"):
+            result = command("bash", ROOT/"bootstrap.sh", "audit", flag)
+            self.assertIn("mkproj audit", result.stdout)
 
     def test_protect_hides_findings_and_unprotect_restores_them(self):
         project = self.repo("alpha", {"CLAUDE.md": "mine\n"})

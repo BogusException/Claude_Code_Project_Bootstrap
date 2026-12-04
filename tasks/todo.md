@@ -31,6 +31,7 @@ These change other projects. Each needs per-project review or confirmation by de
 
 ## Done
 
+- **v3.4.1**: `audit .` resolves the real folder name; `audit --help` prints usage; `--version` and diagnose show `+SHORTHASH`.
 - **v3.4.0**: `mkproj audit` (report only, fleet walker, gates for dirty tree, live session, lock, not git), `protect`, `unprotect`, ledger. 9 new tests.
 
 - **v3.3.1**: `diagnose --hooks` honors each hook's own timeout; `--test` works without tests/; `public-files.txt` and `scripts/publish-public.sh` (public/dev split tooling, not yet switched on). Mempalace hooks use an absolute path.

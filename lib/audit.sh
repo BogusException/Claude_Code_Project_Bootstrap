@@ -200,8 +200,10 @@ _au_emit() {
 # audit_run ROOT PORCELAIN QUIET  Returns 0 when clean, 2 when there are findings.
 # QUIET prints finding lines only. A clean run prints nothing.
 audit_run() {
-    local root="$1" quiet="$3" d name gate check fp detail declined
+    local root quiet="$3" d name gate check fp detail declined
     local projects=0 findings=0 blocked=0 protected=0
+    # "." or a relative path must report the folder's real name.
+    root="$(realpath -- "$1")"
     AUDIT_PORCELAIN="$2"
     _au_build_live_index
     while IFS= read -r d; do
@@ -234,7 +236,8 @@ audit_run() {
 
 # audit_protect DIR true|false
 audit_protect() {
-    local dir="$1" value="$2"
+    local dir value="$2"
+    dir="$(realpath -- "$1")"
     if ! _au_is_project "$dir"; then err "Not a project folder: $dir"; return 1; fi
     ledger_set_protected "$dir" "$value"
     if [[ "$value" == true ]]; then log "protected: $dir"; else log "unprotected: $dir"; fi

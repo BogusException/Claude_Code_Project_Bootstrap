@@ -8,7 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
-MKPROJ_VERSION="3.4.0"
+MKPROJ_VERSION="3.4.1"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -1292,10 +1292,10 @@ phase9_test_validate() {
 
     # --version test
     local ver_out; ver_out="$(bash "$BOOTSTRAP_DIR/bootstrap.sh" --version 2>&1)"
-    if [[ "$ver_out" == "mkproj $MKPROJ_VERSION" ]]; then
+    if [[ "$ver_out" == "mkproj $(mkproj_display_version)" && "$ver_out" == "mkproj $MKPROJ_VERSION"* ]]; then
         log "  PASS  --version output: $ver_out"
     else
-        err "  FAIL  --version: expected 'mkproj $MKPROJ_VERSION', got '$ver_out'"
+        err "  FAIL  --version: expected 'mkproj $(mkproj_display_version)', got '$ver_out'"
         pass=false
     fi
 
@@ -1630,7 +1630,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     initialize "$@"
     case "$MODE" in
         help)            usage ;;
-        version)         printf 'mkproj %s\n' "$MKPROJ_VERSION" ;;
+        version)         printf 'mkproj %s\n' "$(mkproj_display_version)" ;;
         list-templates)  list_templates ;;
         doctor)          doctor ;;
         diagnose-hooks)  diagnose_hooks; exit $? ;;

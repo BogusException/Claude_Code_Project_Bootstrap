@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.4.1] - 2026-12-03
+
+### Fixed
+- `mkproj audit .` (or any relative path) reported "." as the project name and proposed `cc-.`. Audit and protect now resolve the path first.
+- `mkproj audit --help` failed with "Choose one command mode". `--help`, `-h` or `--usage` after a command word now prints the usage text.
+
+### Changed
+- `mkproj --version` and `mkproj diagnose` print `MAJOR.MINOR.PATCH+SHORTHASH` (for example `3.4.1+5f32efc`) when run from a git clone. Outside a clone they print the plain version.
+
 ## [3.4.0] - 2026-12-03 -- CRC32(bootstrap.sh) `eccd0735`
 
 ### Added

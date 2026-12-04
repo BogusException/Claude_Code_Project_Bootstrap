@@ -140,8 +140,19 @@ verify_privacy_rules() {
         fi
     done < <(git -C "$PROJECT_DIR" ls-files -z)
 }
+# mkproj_display_version  Prints MAJOR.MINOR.PATCH+SHORTHASH, or the plain version
+# when bootstrap.sh is not the top of a git clone (a tarball inside another repo).
+mkproj_display_version() {
+    local top hash=""
+    top="$(git -C "$BOOTSTRAP_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -n "$top" && "$(realpath -- "$top")" == "$(realpath -- "$BOOTSTRAP_DIR")" ]]; then
+        hash="$(git -C "$BOOTSTRAP_DIR" rev-parse --short=7 HEAD 2>/dev/null || true)"
+    fi
+    printf '%s%s\n' "$MKPROJ_VERSION" "${hash:++$hash}"
+}
 doctor() {
     local failed=false item
+    log "mkproj $(mkproj_display_version)"
     for item in git jq python3 flock screen claude codex; do
         if command -v "$item" >/dev/null 2>&1; then log "OK command: $item"
         elif [[ "$item" == claude || "$item" == codex || "$item" == screen ]]; then warn "Optional command absent: $item"

@@ -56,6 +56,10 @@ parse_args() {
     # Accept bare command words as the first arg (e.g. mkproj update DIR).
     # Normalize to the --option form so the rest of the loop is unchanged.
     if [[ $# -gt 0 && "$1" != -* ]]; then
+        # "mkproj audit --help" asks for help; it is not a second command mode.
+        for arg in "${@:2}"; do
+            case "$arg" in --help|-h|--usage) set -- --help; break ;; esac
+        done
         case "$1" in
             update)   set -- --update        "${@:2}" ;;
             check)    set -- --check         "${@:2}" ;;
