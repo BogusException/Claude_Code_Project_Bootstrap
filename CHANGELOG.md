@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.6.0] - 2026-12-04
+## [3.6.0] - 2026-12-04 -- CRC32(bootstrap.sh) `b8d4598b`
 
 ### Fixed
 - A Codex project got an `AGENTS.md` that said "Read and follow CLAUDE.md", but Codex projects do not get `CLAUDE.md`. `AGENTS.md` now holds the full directives (same rules, response format, git workflow, backups, archive procedure). This applies to every template.
