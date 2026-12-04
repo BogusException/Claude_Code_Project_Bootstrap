@@ -1229,11 +1229,61 @@ class PowerShellTemplateTests(unittest.TestCase):
                 continue
             rel = str(path.relative_to(self.BASE))
             built = (self.PS/rel).read_bytes()
+            if rel == "project/AGENTS.md":
+                continue  # generated from each template's own CLAUDE.md
             if rel + ".append" in overlay:
                 self.assertTrue(built.startswith(path.read_bytes()), rel)
                 self.assertTrue(built.endswith((self.OVERLAY/(rel + ".append")).read_bytes()), rel)
             elif rel not in overlay:
                 self.assertEqual(built, path.read_bytes(), rel)
+
+    def test_agents_md_is_a_self_contained_copy_of_claude_md(self):
+        for template in (self.BASE, self.PS):
+            claude = (template/"project/CLAUDE.md").read_text()
+            agents = (template/"project/AGENTS.md").read_text()
+            self.assertTrue(agents.startswith("# AGENTS.md\n"), template)
+            self.assertNotIn("entry point", agents)
+            self.assertNotIn("CLAUDE.md in this directory", agents)
+            self.assertNotIn(".claude/rules", agents)
+            self.assertIn("## Codex-specific behavior", agents)
+            self.assertIn("## Response format", agents)
+            # The generator joins 2 lines into 1 and rewrites 2 paragraphs; nothing else changes.
+            self.assertEqual(len(agents.splitlines()) - len(claude.splitlines()), -1)
+        self.assertIn("PowerShell", (self.PS/"project/AGENTS.md").read_text())
+        self.assertNotIn("PowerShell", (self.BASE/"project/AGENTS.md").read_text())
+
+    def test_build_regenerates_agents_md_and_stops_when_claude_md_changes_shape(self):
+        work = self.base/"repo"
+        (work/"scripts").mkdir(parents=True)
+        shutil.copy(ROOT/"scripts/build-templates.sh", work/"scripts")
+        shutil.copytree(ROOT/"templates", work/"templates")
+        shutil.copytree(ROOT/"overlays", work/"overlays")
+        build = work/"scripts/build-templates.sh"
+        claude = work/"templates/claude-code/project/CLAUDE.md"
+        claude.write_text(claude.read_text() + "\nExtra rule for everyone.\n")
+        stale = command("bash", build, "--check", ok=False)
+        self.assertEqual(stale.returncode, 1)
+        self.assertIn("templates/claude-code/project/AGENTS.md is out of date", stale.stderr)
+        command("bash", build)
+        command("bash", build, "--check")
+        for template in ("claude-code", "powershell"):
+            self.assertIn("Extra rule for everyone.", (work/f"templates/{template}/project/AGENTS.md").read_text())
+        claude.write_text(claude.read_text().replace("AGENTS.md is only an entry point", "AGENTS.md is a pointer"))
+        broken = command("bash", build, ok=False)
+        self.assertNotEqual(broken.returncode, 0)
+        self.assertIn("no longer contains the text AGENTS.md is built from", broken.stderr)
+
+    def test_codex_project_gets_the_full_directives_in_agents_md(self):
+        for template in ("claude-code", "powershell"):
+            project = self.base/f"codex-{template}"
+            command("bash", "-c", 'set -euo pipefail; source "$1/bootstrap.sh"; '
+                    'TEMPLATE_DIR="$1/templates/$2"; LAUNCH_AGENT=codex; PROJECT_NAME=demo; MODULE_NAME=demo; '
+                    'PROJECT_DIR="$3"; install_project_tree',
+                    "test", ROOT, template, project)
+            self.assertFalse((project/"CLAUDE.md").exists(), template)
+            agents = (project/"AGENTS.md").read_text()
+            self.assertTrue(agents.startswith("# AGENTS.md\n"), template)
+            self.assertIn("## Codex-specific behavior", agents)
 
     def test_powershell_files_have_bom_lf_and_ascii(self):
         for rel in ("project/src/program.ps1", "project/tests/program.Tests.ps1", "project/test.ps1",

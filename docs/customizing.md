@@ -120,18 +120,25 @@ echo "mytemplate" > templates/.default
 
 ## 9. Codex and shared project directives
 
-New projects receive an AGENTS.md entry point that directs Codex to CLAUDE.md.
-Edit `templates/claude-code/project/CLAUDE.md` for both agents' behavior and its Codex-specific section
-for differences in tooling. No user-level Codex configuration is required for
-this entry point.
+A Codex project gets `AGENTS.md` and no `CLAUDE.md`, so `AGENTS.md` holds the full directives.
+`scripts/build-templates.sh` generates `project/AGENTS.md` in every template from that template's
+`project/CLAUDE.md`. It changes the title, the opening line and the Codex section (which no longer
+points at a `CLAUDE.md` or at `.claude/rules/`, neither of which a Codex project has).
+Edit `templates/claude-code/project/CLAUDE.md` (or an overlay's `CLAUDE.md.append`) for both agents'
+behavior and its Codex-specific section for differences in tooling, then run the build script.
+Never edit `AGENTS.md` in a template by hand: `--check` fails when it is out of date, and the build
+stops when `CLAUDE.md` no longer contains the text the rewrite looks for. A PowerShell project's
+`AGENTS.md` therefore has the PowerShell rules too. No user-level Codex configuration is required.
 
 The adapter covers Git workflow, project venv selection, private exchange
 archiving, and verified configuration backups. Claude hooks and permission
 settings remain Claude-specific. Bootstrap still launches Claude Code;
 Codex can be opened separately in the generated project.
 
-For an existing project, back up its configuration first, add the AGENTS.md
-entry point, and merge shared directive changes deliberately. Do not rerun
+An existing Codex project keeps its old 4-line `AGENTS.md`: it is a directive file, and mkproj never
+replaces a directive file by itself. To take the new file, back up the old one (`backups/`, verified),
+then copy `templates/<name>/project/AGENTS.md` over it. If you changed `AGENTS.md`, merge the shared
+directive changes by hand. Do not rerun
 mkproj on a live project or overwrite its CLAUDE.md with the template.
 
 See reliability.md for native Git guards, read-only modes, staged-only auto-commit, and opt-in global setup.

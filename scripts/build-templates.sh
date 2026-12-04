@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # build-templates.sh -- build each derived template from templates/claude-code plus overlays/<name>/
+#   and generate every template's project/AGENTS.md from its project/CLAUDE.md
 #
 # Usage:
 #   scripts/build-templates.sh           rebuild templates/<name>/ for every overlays/<name>/
@@ -8,6 +9,10 @@
 #
 # templates/<name>/ is generated: edit templates/claude-code/ or overlays/<name>/, then run this.
 # A hook, rule or doc change in claude-code then reaches every derived template.
+#
+# project/AGENTS.md is generated in every template, claude-code included. Codex does not get
+# CLAUDE.md, so AGENTS.md carries the same directives (see agents_from_claude). Edit CLAUDE.md,
+# never AGENTS.md.
 #
 # Overlay rules (paths below overlays/<name>/ mirror templates/<name>/):
 #   FILE.append   added to the end of the base FILE (the base file must exist)
@@ -27,6 +32,26 @@ case "${1:-}" in
     *) die "unknown argument: $1 (use --check or nothing)" ;;
 esac
 
+# agents_from_claude CLAUDE_MD OUT_FILE
+# AGENTS.md is CLAUDE.md with 3 edits: the title, the opening line, and the Codex section, which
+# no longer points at a CLAUDE.md that a Codex project does not have. A missing source text
+# stops the build, so a rewrite of CLAUDE.md cannot silently leave a stale AGENTS.md.
+agents_from_claude() {
+    local content old new
+    content="$(cat -- "$1"; printf x)"; content="${content%x}"
+    swap() {
+        [[ "$content" == *"$1"* ]] || die "$(basename -- "$(dirname -- "$2")")/CLAUDE.md no longer contains the text AGENTS.md is built from: ${1%%$'\n'*}"
+        content="${content/"$1"/"$3"}"
+    }
+    swap "# CLAUDE.md"$'\n' "$2" "# AGENTS.md"$'\n'
+    swap "This file is the shared source of project directives for Claude Code and Codex." "$2" \
+         "This file holds the project directives for Codex. Claude Code projects keep the same rules in CLAUDE.md."
+    swap "AGENTS.md is only an entry point to this file. Keep all behavioral directives"$'\n'"here; do not maintain a separate copy of these rules for Codex." "$2" \
+         "This file is the one directive file in a Codex project. Keep all behavioral"$'\n'"directives here."
+    swap "Read applicable .claude/rules/*.md and honor each file's path scope. Claude"$'\n'"settings" "$2" "Claude settings"
+    printf '%s' "$content" > "$2"
+}
+
 # build_one OVERLAY_DIR OUT_DIR
 build_one() {
     local overlay="$1" out="$2" src rel target
@@ -43,6 +68,7 @@ build_one() {
             cp -p -- "$src" "$out/$rel"
         fi
     done < <(find "$overlay" -type f -print0 | sort -z)
+    agents_from_claude "$out/project/CLAUDE.md" "$out/project/AGENTS.md"
 }
 
 [[ -d "$BASE" ]] || die "base template not found: $BASE"
@@ -53,6 +79,17 @@ tmp=""
 if [[ "$check" == true ]]; then
     tmp="$(mktemp -d)"
     trap 'rm -rf -- "$tmp"' EXIT
+fi
+# The base template: only its AGENTS.md is generated.
+if [[ "$check" == true ]]; then
+    agents_from_claude "$BASE/project/CLAUDE.md" "$tmp/AGENTS.md"
+    if ! cmp -s -- "$tmp/AGENTS.md" "$BASE/project/AGENTS.md"; then
+        printf 'build-templates: templates/claude-code/project/AGENTS.md is out of date. Run scripts/build-templates.sh\n' >&2
+        status=1
+    fi
+else
+    agents_from_claude "$BASE/project/CLAUDE.md" "$BASE/project/AGENTS.md"
+    printf 'built templates/claude-code/project/AGENTS.md\n'
 fi
 for overlay in "$OVERLAYS"/*/; do
     overlay="${overlay%/}"

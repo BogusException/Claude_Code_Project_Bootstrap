@@ -13,7 +13,7 @@ Run through this before calling `release.sh`.
 
 ## Tests
 
-- [ ] `bash scripts/build-templates.sh --check` passes (built templates match claude-code plus their overlay)
+- [ ] `bash scripts/build-templates.sh --check` passes (built templates match claude-code plus their overlay, and every template's AGENTS.md matches its CLAUDE.md)
 - [ ] `mkproj --test --template NAME` passes for every template in `mkproj --list-templates`
 - [ ] Bash syntax check: `bash -n bootstrap.sh && bash -n lib/*.sh`
 - [ ] Full test count matches or exceeds the baseline in `tasks/todo.md`

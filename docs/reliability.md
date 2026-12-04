@@ -58,7 +58,7 @@ Git is not a backup.
 
 ## Archives and agents
 
-Claude and Codex share CLAUDE.md; AGENTS.md is an entry point. Their tooling and
+Claude projects use CLAUDE.md and Codex projects use AGENTS.md, which carries the same directives (generated from CLAUDE.md in the template). Their tooling and
 status/model settings remain distinct. The archive hook uses the project venv,
 creates files exclusively to prevent same-second overwrites, verifies readback,
 and atomically updates .last-saved. Missing queries or failed writes are reported.

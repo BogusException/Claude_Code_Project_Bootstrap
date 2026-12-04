@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.6.0] - 2026-12-04
+
+### Fixed
+- A Codex project got an `AGENTS.md` that said "Read and follow CLAUDE.md", but Codex projects do not get `CLAUDE.md`. `AGENTS.md` now holds the full directives (same rules, response format, git workflow, backups, archive procedure). This applies to every template.
+
+### Changed
+- `scripts/build-templates.sh` generates `project/AGENTS.md` in every template, `claude-code` included, from that template's `project/CLAUDE.md`. `--check` fails when it is out of date. The build stops when `CLAUDE.md` no longer has the text the rewrite looks for. A PowerShell Codex project gets the PowerShell rules.
+- Existing Codex projects keep their old 4-line `AGENTS.md`. It is a directive file, so mkproj never replaces it by itself. To take the new one, back up the old file and copy `templates/<name>/project/AGENTS.md` over it.
+- 3 tests in `tests/test_reliability.py`.
+
 ## [3.5.1] - 2026-12-03 -- CRC32(bootstrap.sh) `41d40a36`
 
 ### Fixed
