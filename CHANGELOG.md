@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.5.1] - 2026-12-03
+## [3.5.1] - 2026-12-03 -- CRC32(bootstrap.sh) `41d40a36`
 
 ### Fixed
 - Setup asked for the template twice when more than one template exists. Setup restarts inside `screen` before it launches an agent, and the restart did not carry the choice. It now passes `--template NAME`.
