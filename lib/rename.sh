@@ -30,13 +30,51 @@ _rn_detect_agent() {
     printf 'ambiguous\n'
 }
 
-# _rn_target_name NAME AGENT
+# template_prefix TEMPLATE  Prints the folder prefix in templates/TEMPLATE/.prefix (ps-), or nothing.
+template_prefix() {
+    local t="$1" p
+    [[ "$t" =~ ^[a-z][a-z0-9-]*$ && -f "$TEMPLATES_DIR/$t/.prefix" ]] || return 0
+    p="$(tr -d '[:space:]' < "$TEMPLATES_DIR/$t/.prefix")"
+    [[ "$p" =~ ^[a-z][a-z0-9]*-$ ]] && printf '%s\n' "$p"
+    return 0
+}
+
+# template_for_name NAME  Prints the template whose prefix starts NAME, or nothing.
+template_for_name() {
+    local name="$1" d t p
+    for d in "$TEMPLATES_DIR"/*/; do
+        t="$(basename -- "$d")"
+        p="$(template_prefix "$t")"
+        if [[ -n "$p" && "$name" == "$p"?* ]]; then printf '%s\n' "$t"; return 0; fi
+    done
+    return 0
+}
+
+# _rn_template_prefix DIR  Prefix of the template recorded in DIR/.mkproj, or nothing.
+_rn_template_prefix() {
+    local t=""
+    if [[ -f "$1/.mkproj" ]]; then t="$(jq -r '.template_name // empty' "$1/.mkproj" 2>/dev/null || true)"; fi
+    if [[ -n "$t" ]]; then template_prefix "$t"; fi
+    return 0
+}
+
+# _rn_target_name NAME AGENT [TEMPLATE_PREFIX]
+# A template prefix (ps-) wins over the agent prefix (cc-, cx-). Without a recorded
+# template, a folder that already has a template prefix keeps its name.
 _rn_target_name() {
-    local name="$1" agent="$2" base="$1"
+    local name="$1" agent="$2" prefix="${3:-}" base="$1"
     case "$name" in
         cc-*) base="${name#cc-}" ;;
         cx-*) base="${name#cx-}" ;;
     esac
+    if [[ -n "$prefix" ]]; then
+        printf '%s%s\n' "$prefix" "${base#"$prefix"}"
+        return 0
+    fi
+    if [[ -n "$(template_for_name "$name")" ]]; then
+        printf '%s\n' "$name"
+        return 0
+    fi
     case "$agent" in
         claude) printf 'cc-%s\n' "$base" ;;
         codex)  printf 'cx-%s\n' "$base" ;;
@@ -145,7 +183,7 @@ rename_prefix_scan() {
         if [[ "$agent" == ambiguous ]]; then
             printf 'SKIP      %-30s  agent undecidable (both directive files look alike)\n' "$name"; continue
         fi
-        new="$(_rn_target_name "$name" "$agent")"
+        new="$(_rn_target_name "$name" "$agent" "$(_rn_template_prefix "$d")")"
         if [[ "$new" == "$name" ]]; then
             printf 'OK        %-30s  agent=%s\n' "$name" "$agent"; continue
         fi

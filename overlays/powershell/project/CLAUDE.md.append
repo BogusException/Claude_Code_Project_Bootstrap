@@ -1,0 +1,30 @@
+
+## PowerShell project
+
+This project is a PowerShell project made from the mkproj `powershell` template.
+The folder name starts with `ps-`. The Python venv stays for helper scripts.
+
+- Main script: `src/program.ps1`. It started as a tutorial template. Keep the sections
+  the project uses and delete the rest. Each section starts with a `# ==== SECTION:` line.
+- Target: Windows PowerShell 5.1 and PowerShell 7+. Do not use syntax that only
+  PowerShell 7 has: `??`, `??=`, `?.`, the ternary `a ? b : c`, `&&` and `||` between
+  commands, `ForEach-Object -Parallel`, `clean {}` blocks, `$IsWindows`/`$IsLinux`,
+  `ConvertFrom-Json -AsHashtable`, `Get-Content -AsByteStream`, and the `ErrorMessage`
+  argument of `ValidateScript`/`ValidatePattern`. PSScriptAnalyzer checks the syntax part.
+- Checks: run `./test.sh` (Linux) or `.\test.ps1` (Windows) after every change. It runs
+  PSScriptAnalyzer with `PSScriptAnalyzerSettings.psd1`, then Pester (5 or later) on
+  `tests/*.Tests.ps1`. Both must pass before a commit.
+- Tests: every function gets a Pester test in `tests/`. A test dot-sources
+  `src/program.ps1` to load the functions; the script skips its work when dot-sourced.
+- Style: approved verbs (`Get-Verb`), singular nouns, full command and parameter names
+  (no aliases, no positional arguments in scripts), `[CmdletBinding()]` on every function,
+  `SupportsShouldProcess` plus `$PSCmdlet.ShouldProcess()` before every change.
+- Output: return objects with `Write-Output` (or by leaving them on the pipeline). Use
+  `Write-Verbose`, `Write-Information`, `Write-Warning` and `Write-Error` for messages.
+  Do not use `Write-Host` for data.
+- Secrets: never as plain-text parameters or in code. Use `[PSCredential]`, `.env`
+  (git-ignored) or a secret store. Never use `Invoke-Expression` on input.
+- Files: UTF-8 with BOM for `.ps1`, `.psm1` and `.psd1` (`.editorconfig`), LF line endings
+  (`.gitattributes`). Windows PowerShell 5.1 reads a file without a BOM as ANSI.
+- Exit codes: see `.NOTES` in `src/program.ps1`. Keep them in one table and document new ones.
+- Details: `docs/powershell.md`.

@@ -8,7 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
-MKPROJ_VERSION="3.4.1"
+MKPROJ_VERSION="3.5.0"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -486,16 +486,22 @@ initialize() {
     # Resolve template (skip for modes that don't create a project)
     if [[ "$MODE" == setup || "$MODE" == test ]]; then
         if [[ -z "$TEMPLATE_NAME" ]]; then
+            # A name with a template prefix (ps-) picks that template as the default.
+            local _by_name; _by_name="$(template_for_name "$PROJECT_NAME")"
             if [[ "$MODE" == setup && "${YES_MODE:-false}" == false && -t 0 ]]; then
-                TEMPLATE_NAME="$(prompt_template_select)"
+                TEMPLATE_NAME="$(prompt_template_select "$_by_name")"
             else
-                TEMPLATE_NAME="$(_default_template_name)"
+                TEMPLATE_NAME="${_by_name:-$(_default_template_name)}"
             fi
         fi
-        if [[ ! -d "$TEMPLATES_DIR/$TEMPLATE_NAME" ]]; then
+        if [[ ! "$TEMPLATE_NAME" =~ ^[a-z][a-z0-9-]*$ || "$TEMPLATE_NAME" == global || ! -d "$TEMPLATES_DIR/$TEMPLATE_NAME" ]]; then
             err "Template '$TEMPLATE_NAME' not found in $TEMPLATES_DIR"; return 1
         fi
         TEMPLATE_DIR="$TEMPLATES_DIR/$TEMPLATE_NAME"
+        local _prefix; _prefix="$(template_prefix "$TEMPLATE_NAME")"
+        if [[ "$MODE" == setup && -n "$_prefix" && "$PROJECT_NAME" != "$_prefix"* ]]; then
+            warn "Template $TEMPLATE_NAME projects use the $_prefix prefix. mkproj audit will propose $_prefix${PROJECT_NAME#c[cx]-}."
+        fi
         MODULE_NAME="${PROJECT_NAME//-/_}"
     fi
     if [[ "$MODE" == setup && "$LAUNCH_AGENT" != none && -z "${STY:-}" ]]; then
@@ -567,6 +573,7 @@ phase1_preflight() {
     else
         log "  Remote  : none  (add later — docs/adding-remotes.md)"
     fi
+    log "  Template: $TEMPLATE_NAME"
     log "  Python  : .venv + requirements.txt stub"
     log "  Files   : CLAUDE.md  AGENTS.md  README.md  .gitignore  .env.example  run.sh  test.sh"
     log "  Claude  : settings.json + $(find "$TEMPLATE_DIR/claude/hooks" -name '*.sh' 2>/dev/null | wc -l | tr -d ' ') hooks + $(find "$TEMPLATE_DIR/claude/rules" -name '*.md' 2>/dev/null | wc -l | tr -d ' ') rules (from templates/$TEMPLATE_NAME)"
@@ -645,8 +652,10 @@ list_templates() {
                 ! -name 'global' -print0 | sort -z)
 }
 
+# prompt_template_select [DEFAULT]  DEFAULT: the template to offer first (from the name prefix).
 prompt_template_select() {
-    local def; def="$(_default_template_name)"
+    local def="${1:-}"
+    [[ -n "$def" ]] || def="$(_default_template_name)"
     local templates=()
     readarray -t templates < <(list_templates)
     if (( ${#templates[@]} == 1 )); then
@@ -1002,7 +1011,7 @@ BASHRC
 
 write_registry_initial() {
     local components='["core","venv","docs","tasks","hooks","rules","settings"]'
-    registry_create "$PROJECT_DIR" "$MKPROJ_VERSION" "$components" "$(install_agent)"
+    registry_create "$PROJECT_DIR" "$MKPROJ_VERSION" "$components" "$(install_agent)" "$TEMPLATE_NAME"
     local tpl_file rel tpl_hash disk_hash tier
     while IFS= read -r -d '' tpl_file; do
         rel="$(template_to_project_path "$tpl_file")"
@@ -1288,6 +1297,49 @@ phase9_test_validate() {
     else
         err "  FAIL  .mkproj missing from .gitignore"
         pass=false
+    fi
+
+    local tname_recorded; tname_recorded="$(jq -r '.template_name // empty' "$PROJECT_DIR/.mkproj" 2>/dev/null || true)"
+    if [[ "$tname_recorded" == "$TEMPLATE_NAME" ]]; then
+        log "  PASS  .mkproj template_name $tname_recorded"
+    else
+        err "  FAIL  .mkproj template_name: got '$tname_recorded', expected '$TEMPLATE_NAME'"
+        pass=false
+    fi
+
+    # Every file in the template's project tree is installed, with placeholders filled in.
+    local tpl_file tpl_rel tpl_count=0 tpl_missing=()
+    while IFS= read -r -d '' tpl_file; do
+        tpl_rel="$(template_to_project_path "$tpl_file")"
+        [[ -n "$tpl_rel" ]] || continue
+        agent_allows "$tpl_rel" "$(install_agent)" || continue
+        tpl_count=$((tpl_count + 1))
+        [[ -f "$PROJECT_DIR/$tpl_rel" ]] || tpl_missing+=("$tpl_rel")
+    done < <(find "$TEMPLATE_DIR/project" -type f -print0 | sort -z)
+    if (( ${#tpl_missing[@]} == 0 )); then
+        log "  PASS  all $tpl_count files of templates/$TEMPLATE_NAME/project installed"
+    else
+        err "  FAIL  not installed from templates/$TEMPLATE_NAME/project: ${tpl_missing[*]}"
+        pass=false
+    fi
+    if grep -rlF --exclude-dir=.git --exclude-dir=.venv '{{PROJECT_NAME}}' "$PROJECT_DIR" >/dev/null 2>&1; then
+        err "  FAIL  {{PROJECT_NAME}} placeholder left in: $(grep -rlF --exclude-dir=.git --exclude-dir=.venv '{{PROJECT_NAME}}' "$PROJECT_DIR" | tr '\n' ' ')"
+        pass=false
+    else
+        log "  PASS  no {{PROJECT_NAME}} placeholders left"
+    fi
+
+    # PowerShell files must parse. Skipped when pwsh is not installed.
+    local ps_file ps_errors
+    if command -v pwsh >/dev/null 2>&1; then
+        while IFS= read -r -d '' ps_file; do
+            if ps_errors="$(PS_FILE="$ps_file" pwsh -NoProfile -NonInteractive -Command '$t = $null; $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($env:PS_FILE, [ref]$t, [ref]$e); if ($e) { $e | ForEach-Object { $_.ToString() }; exit 1 }' 2>&1)"; then
+                log "  PASS  parses: ${ps_file#"$PROJECT_DIR"/}"
+            else
+                err "  FAIL  parse errors in ${ps_file#"$PROJECT_DIR"/}: $ps_errors"
+                pass=false
+            fi
+        done < <(find "$PROJECT_DIR" \( -name .git -o -name .venv \) -prune -o -type f \( -name '*.ps1' -o -name '*.psm1' -o -name '*.psd1' \) -print0 | sort -z)
     fi
 
     # --version test

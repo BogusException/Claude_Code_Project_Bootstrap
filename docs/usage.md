@@ -26,11 +26,53 @@ The full target path is limited to 2048 bytes. Invalid input fails before setup.
     mkproj --no-global --agent=none my_tool
     mkproj --template claude-code my_tool   # select a named template
     mkproj --list-templates                 # print available templates
+    mkproj ps-my-tool                       # PowerShell project (see "PowerShell projects")
 
 Choose one command and at most one project name. Duplicate or unknown
-options fail. `test` and `help` take no additional arguments.
+options fail. `help` takes no additional arguments. `test` takes only `--template NAME`.
 `diagnose` takes only an optional name. `diagnose --hooks [SETTINGS_JSON]` runs every hook
 in a Claude settings file (see config.md). `--agent` accepts exactly claude/codex/none.
+
+## PowerShell projects
+
+    mkproj ps-user-report                   # name starts with ps-: powershell template
+    mkproj --template powershell user-report
+
+The `powershell` template is the `claude-code` project (hooks, rules, docs, Python venv)
+plus these files:
+
+| File | Purpose |
+|------|---------|
+| `src/program.ps1` | Tutorial script: comment-based help, `[CmdletBinding()]` with `-WhatIf`/`-Confirm`, parameter sets, pipeline input, validation, begin/process/end, logging, retries, settings and `.env`, output formats, exit codes. Delete the sections you do not need. |
+| `tests/program.Tests.ps1` | Pester tests (5 or later) for the script. |
+| `test.ps1`, `test.sh` | PSScriptAnalyzer, then Pester. `test.sh` then runs Python tests when there are any. |
+| `run.sh` | Runs `src/program.ps1` with `pwsh`. |
+| `PSScriptAnalyzerSettings.psd1` | Lint rules, including syntax checks for PowerShell 5.1 and 7. |
+| `.editorconfig` | UTF-8 with BOM for `.ps1`/`.psm1`/`.psd1`. |
+| `.gitattributes`, `.gitignore` | LF for PowerShell files, CRLF for `.cmd`/`.bat`, Windows binaries, Pester results. |
+| `config/settings.json` | Settings that `program.ps1` reads. |
+| `docs/powershell.md` | Run, test, sign, 5.1 compatibility, execution policy. |
+
+`CLAUDE.md` gets a "PowerShell project" section with the coding rules.
+
+The template choice:
+
+1. `--template NAME` wins.
+2. Else a name that starts with a template prefix picks that template (`ps-` -> `powershell`).
+   At a terminal, the template menu offers it as the default.
+3. Else the default template (`templates/.default`).
+
+A project made from a template with a prefix keeps that prefix. `.mkproj` records
+`template_name`, and `mkproj audit` and `rename-prefix` propose `ps-NAME` for a
+`powershell` project (not `cc-` or `cx-`). A folder whose name already starts with
+`ps-` and has no recorded template keeps its name. The agent choice (Claude, Codex, none)
+works the same for every template.
+
+PowerShell tools: `pwsh` for `run.sh`, `test.sh` and the self-test parse check;
+Pester 5+ and PSScriptAnalyzer for the tests. `docs/powershell.md` in the new
+project has the install commands. The `auto-test` hook runs the matching
+`*.Tests.ps1` file after Claude edits a `.ps1` or `.psm1` file, when `pwsh` and Pester 5+
+are installed.
 
 ## Non-interactive usage
 
@@ -168,7 +210,7 @@ mkproj audit ~/Projects --porcelain     # STATUS, NAME, DETAIL separated by tabs
 |------|---------|
 | `UNMANAGED` | A Claude Code or Codex project without `.mkproj` |
 | `DRIFT` | `.mkproj` records an older mkproj version |
-| `RENAME` | The folder name does not carry the right `cc-` or `cx-` prefix. A note says when the new name breaks the mkproj name rules (capitals, spaces). |
+| `RENAME` | The folder name does not carry the right prefix: `cc-` or `cx-` from the agent, or the template prefix (`ps-`) when `.mkproj` records a template that has one. A note says when the new name breaks the mkproj name rules (capitals, spaces). |
 | `AMBIGUOUS` | `CLAUDE.md` and `AGENTS.md` both look real, so the agent cannot be decided |
 | `NOAGENT` | The name has a prefix but the project has no directive file |
 | `BLOCKED` | The project cannot be changed now: uncommitted changes, a live `claude` or `codex` session, a held lock, or not a git repository |

@@ -189,7 +189,10 @@ parse_args() {
     [[ "$next_is_exclude" == false ]]  || { err "--exclude requires a folder name."; return 1; }
 
     if [[ "$MODE" == help || "$MODE" == test || "$MODE" == version ]]; then
-        (( $# == 1 )) || { err "This mode takes no additional arguments."; return 1; }
+        # --test --template NAME runs the self-test on one template.
+        local _allowed=1
+        if [[ "$MODE" == test && -n "$TEMPLATE_NAME" ]]; then _allowed=3; fi
+        (( $# == _allowed )) || { err "This mode takes no additional arguments."; return 1; }
     fi
     if [[ "$MODE" == doctor && ( "$agent_seen" == true || "$NO_GLOBAL" == true ) ]]; then
         err "diagnose takes only an optional project name."; return 1

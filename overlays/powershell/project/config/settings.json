@@ -1,0 +1,5 @@
+{
+    "Greeting": "Hello",
+    "RetryCount": 3,
+    "RetryDelaySeconds": 1
+}

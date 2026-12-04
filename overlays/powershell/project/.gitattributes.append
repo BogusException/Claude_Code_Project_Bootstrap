@@ -1,0 +1,21 @@
+
+# PowerShell. LF on every OS keeps the file bytes the same on each clone, so a script
+# signed on one machine keeps a valid signature on another. 5.1 and 7 both read LF.
+*.ps1    text eol=lf
+*.psm1   text eol=lf
+*.psd1   text eol=lf
+*.ps1xml text eol=lf
+*.pssc   text eol=lf
+*.psrc   text eol=lf
+
+# cmd.exe needs CRLF in batch files
+*.cmd    text eol=crlf
+*.bat    text eol=crlf
+
+# Windows binaries
+*.dll    binary
+*.exe    binary
+*.msi    binary
+*.cat    binary
+*.cab    binary
+*.nupkg  binary

@@ -85,10 +85,32 @@ All hook scripts are bundled in `templates/claude-code/claude/hooks/`. Update th
 
 ## 8. Adding a new template
 
-1. Create `templates/<name>/` with `project/`, `claude/`, and `git-hooks/` subtrees
-2. Populate them following the same layout as `templates/claude-code/`
-3. Use `.gitkeep` files to preserve empty directories
-4. It appears automatically in `mkproj --list-templates` and `mkproj --template <name>`
+A new template is usually `claude-code` plus some files. Build it from an overlay, so a
+hook, rule or doc change in `claude-code` reaches it too:
+
+1. Create `overlays/<name>/`. Paths below it mirror `templates/<name>/`.
+2. Add new files, or files that replace the `claude-code` version, at the same path.
+3. To add text to the end of a `claude-code` file, name the file `FILE.append`
+   (for example `project/CLAUDE.md.append`, `project/.gitignore.append`).
+4. Optional: put a folder prefix in `overlays/<name>/.prefix` (one line, like `ps-`).
+   A project name with that prefix then picks the template, and `mkproj audit` expects it.
+5. Run `bash scripts/build-templates.sh`. It writes `templates/<name>/`. Commit both folders.
+6. Run `bash bootstrap.sh --test --template <name>` and `bash scripts/record-default-crcs.sh`.
+
+Never edit `templates/<name>/` of a built template by hand: the next build replaces it.
+After any change in `templates/claude-code/` or `overlays/`, run the build again.
+`scripts/build-templates.sh --check` (run by `release.sh` and the test suite) fails when a
+built template is out of date.
+
+`templates/powershell/` is built this way from `overlays/powershell/`. `overlays/` and
+`scripts/build-templates.sh` are in the development repository. The public repository has
+the built `templates/powershell/` only.
+
+A template that shares nothing with `claude-code` can still be made by hand: create
+`templates/<name>/` with `project/`, `claude/` and `git-hooks/` subtrees, the same layout
+as `templates/claude-code/`. Use `.gitkeep` files to keep empty folders.
+
+Every template appears in `mkproj --list-templates` and works with `mkproj --template <name>`.
 
 To make it the default, update `templates/.default`:
 

@@ -1166,5 +1166,150 @@ class AuditTests(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
 
 
+
+PWSH = shutil.which("pwsh")
+
+def pwsh_has(module, minimum="0.0"):
+    if not PWSH:
+        return False
+    probe = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command",
+                            f"if (Get-Module -ListAvailable -Name {module} | Where-Object {{ $_.Version -ge [version]'{minimum}' }}) {{ exit 0 }} exit 1"],
+                           capture_output=True, timeout=60)
+    return probe.returncode == 0
+
+HAS_PESTER = pwsh_has("Pester", "5.0")
+HAS_ANALYZER = pwsh_has("PSScriptAnalyzer")
+
+
+class PowerShellTemplateTests(unittest.TestCase):
+    """templates/powershell: built from claude-code plus overlays/powershell, ps- prefix, Pester."""
+
+    BASE = ROOT/"templates/claude-code"
+    PS = ROOT/"templates/powershell"
+    OVERLAY = ROOT/"overlays/powershell"
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="mkproj-ps-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+
+    def shell(self, text, *args, **kwargs):
+        return command("bash", "-c", 'set -euo pipefail; source "$1/bootstrap.sh"; shift; ' + text,
+                       "test", ROOT, *args, **kwargs)
+
+    def render_project(self, name="ps-demo"):
+        project = self.base/name
+        shutil.copytree(self.PS/"project", project)
+        for path in project.rglob("*"):
+            if path.is_file() and b"{{PROJECT_NAME}}" in path.read_bytes():
+                path.write_bytes(path.read_bytes().replace(b"{{PROJECT_NAME}}", name.encode()))
+        return project
+
+    def test_committed_template_matches_its_build(self):
+        command("bash", ROOT/"scripts/build-templates.sh", "--check")
+
+    def test_build_check_reports_drift(self):
+        work = self.base/"repo"
+        (work/"scripts").mkdir(parents=True)
+        shutil.copy(ROOT/"scripts/build-templates.sh", work/"scripts")
+        shutil.copytree(ROOT/"templates", work/"templates")
+        shutil.copytree(ROOT/"overlays", work/"overlays")
+        command("bash", work/"scripts/build-templates.sh", "--check")
+        (work/"templates/claude-code/claude/hooks/notify.sh").write_text("#!/bin/bash\n# changed\n")
+        result = command("bash", work/"scripts/build-templates.sh", "--check", ok=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("templates/powershell is out of date", result.stderr)
+        command("bash", work/"scripts/build-templates.sh")
+        command("bash", work/"scripts/build-templates.sh", "--check")
+
+    def test_shared_files_equal_the_base_and_appends_keep_the_base_first(self):
+        overlay = {str(p.relative_to(self.OVERLAY)) for p in self.OVERLAY.rglob("*") if p.is_file()}
+        for path in self.BASE.rglob("*"):
+            if not path.is_file():
+                continue
+            rel = str(path.relative_to(self.BASE))
+            built = (self.PS/rel).read_bytes()
+            if rel + ".append" in overlay:
+                self.assertTrue(built.startswith(path.read_bytes()), rel)
+                self.assertTrue(built.endswith((self.OVERLAY/(rel + ".append")).read_bytes()), rel)
+            elif rel not in overlay:
+                self.assertEqual(built, path.read_bytes(), rel)
+
+    def test_powershell_files_have_bom_lf_and_ascii(self):
+        for rel in ("project/src/program.ps1", "project/tests/program.Tests.ps1", "project/test.ps1",
+                    "project/PSScriptAnalyzerSettings.psd1"):
+            data = (self.PS/rel).read_bytes()
+            self.assertTrue(data.startswith(b"\xef\xbb\xbf"), rel)
+            self.assertNotIn(b"\r\n", data, rel)
+            data[3:].decode("ascii")
+
+    def test_template_prefix_and_name_lookup(self):
+        out = self.shell('template_prefix powershell; template_prefix claude-code; echo "[$(template_for_name ps-tool)]"; '
+                         'echo "[$(template_for_name tool)]"; echo "[$(template_for_name ps-)]"').stdout
+        self.assertEqual(out, "ps-\n[powershell]\n[]\n[]\n")
+
+    def test_target_name_prefers_the_template_prefix(self):
+        out = self.shell('for n in tool cc-tool cx-ps-tool ps-tool; do _rn_target_name "$n" claude ps-; done; '
+                         '_rn_target_name ps-tool claude; _rn_target_name tool claude').stdout.split()
+        self.assertEqual(out, ["ps-tool", "ps-tool", "ps-tool", "ps-tool", "ps-tool", "cc-tool"])
+
+    def test_registry_records_template_name(self):
+        project = self.base/"p"; project.mkdir()
+        self.shell('registry_create "$1" 9.9.9 "[]" claude powershell', project)
+        data = json.loads((project/".mkproj").read_text())
+        self.assertEqual((data["template_name"], data["agent"]), ("powershell", "claude"))
+        self.shell('registry_create "$1" 9.9.9 "[]" claude', project)
+        self.assertNotIn("template_name", json.loads((project/".mkproj").read_text()))
+
+    def test_audit_expects_ps_prefix_for_powershell_projects(self):
+        fleet = self.base/"fleet"; fleet.mkdir()
+        def project(name, template=None):
+            path = fixture_repo(fleet/name)
+            (path/"CLAUDE.md").write_text("mine\n")
+            git(path, "add", "-A"); git(path, "commit", "-qm", "setup")
+            if template:
+                (path/".mkproj").write_text(json.dumps({"format": 1, "mkproj_version": "9.9.9", "files": {},
+                                                        "agent": "claude", "template_name": template}))
+        project("tool", "powershell")
+        project("cc-old", "powershell")
+        project("ps-good", "powershell")
+        project("ps-unmanaged")
+        result = command("bash", ROOT/"bootstrap.sh", "audit", fleet, "--porcelain",
+                         env={"MKPROJ_STATE_DIR": str(self.base/"state")}, ok=False)
+        renames = {row[1]: row[2] for row in (line.split("\t") for line in result.stdout.splitlines()) if row[0] == "RENAME"}
+        self.assertEqual(renames, {"tool": "tool -> ps-tool", "cc-old": "cc-old -> ps-old"})
+
+    def test_self_test_passes_on_the_powershell_template(self):
+        result = command("bash", ROOT/"bootstrap.sh", "--test", "--template", "powershell")
+        self.assertIn("PASS  .mkproj template_name powershell", result.stdout)
+        self.assertIn("All checks passed", result.stdout)
+        if PWSH:
+            self.assertIn("PASS  parses: src/program.ps1", result.stdout)
+
+    @unittest.skipUnless(HAS_PESTER and HAS_ANALYZER, "pwsh with Pester 5+ and PSScriptAnalyzer required")
+    def test_template_lint_and_pester_tests_pass(self):
+        project = self.render_project()
+        result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(project/"test.ps1")],
+                                cwd=project, capture_output=True, text=True, timeout=300)
+        self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-2000:])
+        self.assertIn("PSScriptAnalyzer: no findings", result.stdout)
+
+    @unittest.skipUnless(HAS_PESTER, "pwsh with Pester 5+ required")
+    def test_auto_test_hook_reports_failing_pester_tests(self):
+        project = self.render_project()
+        git(project, "init", "-q")
+        hook = self.PS/"claude/hooks/auto-test.sh"
+        payload = json.dumps({"tool_input": {"file_path": str(project/"src/program.ps1")}})
+        quiet = subprocess.run(["bash", str(hook)], cwd=project, input=payload, capture_output=True, text=True, timeout=300)
+        self.assertEqual((quiet.returncode, quiet.stdout), (0, ""))
+        tests = project/"tests/program.Tests.ps1"
+        tests.write_text(tests.read_text(encoding="utf-8-sig") + "\nDescribe 'forced' { It 'fails' { 1 | Should -Be 2 } }\n",
+                         encoding="utf-8-sig")
+        loud = subprocess.run(["bash", str(hook)], cwd=project, input=payload, capture_output=True, text=True, timeout=300)
+        self.assertEqual(loud.returncode, 0)
+        self.assertIn("auto-test: failures in tests/program.Tests.ps1", loud.stdout)
+        self.assertIn("forced.fails", loud.stdout)
+
+
 if __name__=="__main__":
     unittest.main()

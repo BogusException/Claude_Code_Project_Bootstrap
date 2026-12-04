@@ -13,7 +13,8 @@ Run through this before calling `release.sh`.
 
 ## Tests
 
-- [ ] `mkproj --test` passes all phases
+- [ ] `bash scripts/build-templates.sh --check` passes (built templates match claude-code plus their overlay)
+- [ ] `mkproj --test --template NAME` passes for every template in `mkproj --list-templates`
 - [ ] Bash syntax check: `bash -n bootstrap.sh && bash -n lib/*.sh`
 - [ ] Full test count matches or exceeds the baseline in `tasks/todo.md`
 
@@ -24,7 +25,7 @@ Run: `bash release.sh`
 The script will:
 1. Read `MKPROJ_VERSION` from `bootstrap.sh`
 2. Confirm the tag does not exist
-3. Run `mkproj --test`
+3. Check built templates (`scripts/build-templates.sh --check`), then run `mkproj --test --template NAME` for every template
 4. Compute CRC32 of `bootstrap.sh` and stamp it into `CHANGELOG.md`
 5. Commit all pending changes: `Release vVERSION`
 6. Push to all remotes

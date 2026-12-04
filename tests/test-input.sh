@@ -32,6 +32,12 @@ printf -v huge '%010000d' 0
 reject validate_name "a$huge"
 accept validate_cli_args
 for arg in --help -h --usage --test my_tool; do accept validate_cli_args "$arg"; done
+accept validate_cli_args --test --template powershell
+accept validate_cli_args --template powershell --test
+reject validate_cli_args --help --template powershell
+reject validate_cli_args --version --template powershell
+reject validate_cli_args --test --template
+reject validate_cli_args --test extra --template powershell
 accept validate_cli_args migrate
 accept validate_cli_args migrate /tmp/somedir
 accept validate_cli_args migrate /tmp/somedir --apply

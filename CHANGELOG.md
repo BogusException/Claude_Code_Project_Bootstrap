@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.5.0] - 2026-12-03
+
+### Added
+- `powershell` template for PowerShell projects. A project name that starts with `ps-` picks it; `--template powershell` also works. It has everything in `claude-code` plus `src/program.ps1` (a commented tutorial script for Windows PowerShell 5.1 and PowerShell 7: help, `-WhatIf`/`-Confirm`, parameter sets, pipeline input, validation, begin/process/end, logging, retries, settings, `.env`, output formats, exit codes), `tests/program.Tests.ps1` (Pester, 18 tests), `test.ps1`, `PSScriptAnalyzerSettings.psd1`, `.editorconfig`, PowerShell rules in `.gitattributes` and `.gitignore`, `config/settings.json`, `docs/powershell.md`, and a PowerShell section in `CLAUDE.md`. `run.sh` and `test.sh` call `pwsh`.
+- `overlays/` and `scripts/build-templates.sh`: a template is built from `claude-code` plus an overlay (`FILE.append` adds to the end of a base file). `--check` fails when a built template is out of date. `release.sh` runs it.
+- Template folder prefix (`templates/<name>/.prefix`). `mkproj audit` and `rename-prefix` propose `ps-NAME` for a `powershell` project, and keep a `ps-` folder that has no recorded template.
+- `mkproj --test --template NAME` runs the self-test on one template. The self-test now checks that every template file is installed, that no `{{PROJECT_NAME}}` is left, that `.mkproj` records the template, and that PowerShell files parse (when `pwsh` is installed). `release.sh` runs it for every template.
+- The `auto-test` hook runs the matching `*.Tests.ps1` with Pester 5+ after an edit to a `.ps1` or `.psm1` file.
+- 11 tests in `tests/test_reliability.py`, 6 input checks in `tests/test-input.sh`.
+
+### Changed
+- `.mkproj` records `template_name`. Before this, `scan`, `update` and `audit` always used the default template.
+- The setup summary shows the template.
+
 ## [3.4.1] - 2026-12-03 -- CRC32(bootstrap.sh) `c2e40fec`
 
 ### Fixed

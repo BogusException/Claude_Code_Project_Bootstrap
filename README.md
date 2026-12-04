@@ -30,11 +30,17 @@ A lot more is possible. Some of what's available:
     mkproj --no-global my_tool             # skip global shell/hook configuration
     mkproj --keybindings my_tool           # install managed terminal keybindings
     mkproj --template claude-code my_tool  # use a specific named template
+    mkproj ps-my-tool                      # PowerShell project: a ps- name picks the powershell template
     mkproj --dry-run my_tool               # show what would happen, touch nothing
 
 **Templates**
 
     mkproj --list-templates                # print available templates and exit
+
+`claude-code` (default) is a Python project. `powershell` is the same project plus a
+PowerShell layer: a tutorial `src/program.ps1` for Windows PowerShell 5.1 and PowerShell 7,
+Pester tests, PSScriptAnalyzer rules, `.editorconfig` and `.gitattributes` for `.ps1` files,
+and `docs/powershell.md`. A name that starts with `ps-` selects it. See docs/usage.md.
 
 **Diagnostics**
 
@@ -42,6 +48,7 @@ A lot more is possible. Some of what's available:
     mkproj --version
     mkproj --doctor                        # check prerequisites and project health
     mkproj --test                          # run full isolated scaffold test (no side effects)
+    mkproj --test --template powershell    # the same test on one template
 
 **Update a project**
 

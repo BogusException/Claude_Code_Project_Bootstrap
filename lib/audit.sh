@@ -175,7 +175,7 @@ _au_findings() {
                     printf 'DRIFT\t%s\tinstalled %s, current %s\n' "$ver" "$ver" "$MKPROJ_VERSION"
                 fi
             fi
-            target="$(_rn_target_name "$name" "$agent")"
+            target="$(_rn_target_name "$name" "$agent" "$(_rn_template_prefix "$dir")")"
             if [[ "$target" != "$name" ]] && ! _au_excluded "$name"; then
                 note=""
                 # validate_name allows only a-z, 0-9, _ and -. An older folder with capitals or

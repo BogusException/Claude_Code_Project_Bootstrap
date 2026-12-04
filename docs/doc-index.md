@@ -24,6 +24,7 @@ Section references use the format: `filename §N.N`
 **CLAUDE.md (template)** -- customizing.md §2
 **Conflict resolution (update)** -- usage.md §Updating existing projects
 **Customizing templates** -- customizing.md §1
+**Templates, building from an overlay** -- customizing.md §8
 
 **D**
 
@@ -81,6 +82,7 @@ Section references use the format: `filename §N.N`
 
 **pending (resolve deferred conflicts)** -- usage.md §Updating existing projects
 **Personal identifier scanning** -- privacy-and-security.md §Personal identifier scanning
+**PowerShell projects (ps- prefix, powershell template)** -- usage.md §PowerShell projects
 **Privacy and security** -- privacy-and-security.md
 **Protected files** -- how-it-works.md §Bootstrap phases
 **Python venv** -- how-it-works.md §Bootstrap phases

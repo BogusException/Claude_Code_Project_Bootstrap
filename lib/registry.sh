@@ -15,19 +15,22 @@ registry_exists() {
 # registry_read PROJECT_DIR JQ_EXPR
 registry_read() { jq -r "$2" "$(registry_path "$1")"; }
 
-# registry_create PROJECT_DIR MKPROJ_VERSION COMPONENTS_JSON [AGENT]
-# AGENT (claude|codex|none) is persisted as "agent"; omitted when empty.
+# registry_create PROJECT_DIR MKPROJ_VERSION COMPONENTS_JSON [AGENT] [TEMPLATE]
+# AGENT (claude|codex|none) is persisted as "agent", TEMPLATE as "template_name";
+# each is omitted when empty. scan, update and audit read template_name to pick the template.
 registry_create() {
-    local project_dir="$1" version="$2" components="$3" agent="${4:-}"
+    local project_dir="$1" version="$2" components="$3" agent="${4:-}" tname="${5:-}"
     local now; now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     jq -n \
         --arg v "$version" \
         --arg t "$now" \
         --argjson c "$components" \
         --arg a "$agent" \
+        --arg n "$tname" \
         '{format:1, mkproj_version:$v, installed_at:$t, updated_at:$t,
           files:{}, components:$c}
-         + (if $a != "" then {agent:$a} else {} end)' \
+         + (if $a != "" then {agent:$a} else {} end)
+         + (if $n != "" then {template_name:$n} else {} end)' \
         > "$(registry_path "$project_dir")"
 }
 

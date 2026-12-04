@@ -1,0 +1,8 @@
+
+# PowerShell: Pester results, build output, transcripts
+TestResults/
+testResults.xml
+Output/
+out/
+*.nupkg
+transcripts/

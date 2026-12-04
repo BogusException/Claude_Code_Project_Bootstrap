@@ -1,0 +1,12 @@
+
+**PowerShell**
+
+**PowerShell, 5.1 and 7 compatibility** -- powershell.md §5
+**PowerShell, encoding and line endings** -- powershell.md §6
+**PowerShell, execution policy** -- powershell.md §3
+**PowerShell, install tools** -- powershell.md §2
+**PowerShell, project layout** -- powershell.md §1
+**PowerShell, remove tutorial sections** -- powershell.md §8
+**PowerShell, run the script** -- powershell.md §3
+**PowerShell, sign scripts** -- powershell.md §7
+**PowerShell, test and lint** -- powershell.md §4

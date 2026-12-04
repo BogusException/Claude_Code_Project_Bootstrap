@@ -24,12 +24,12 @@ DIR=$(dirname "$FILE_PATH")
 
 # Skip if the edited file IS a test file.
 case "$BASENAME" in
-  *.test.*|*.spec.*|*_test.*|*_spec.*|test_*|spec_*) exit 0 ;;
+  *.test.*|*.spec.*|*.Tests.*|*_test.*|*_spec.*|test_*|spec_*) exit 0 ;;
 esac
 
 # Skip config, style, and non-code files.
 case "$EXTENSION" in
-  json|yaml|yml|toml|ini|cfg|env|md|txt|css|scss|less|svg|png|jpg|ico|html) exit 0 ;;
+  json|yaml|yml|toml|ini|cfg|env|md|txt|css|scss|less|svg|png|jpg|ico|html|psd1) exit 0 ;;
 esac
 
 # Skip files in non-testable directories.
@@ -59,6 +59,7 @@ find_test_file() {
   local ext="$2"
 
   local patterns=(
+    "${stem}.Tests.${ext}"
     "${stem}.test.${ext}"
     "${stem}.spec.${ext}"
     "${stem}_test.${ext}"
@@ -127,6 +128,16 @@ case "$EXTENSION" in
       OUTPUT=$(cd "$ROOT" && python3 -m unittest "$REL_TEST" 2>&1); EXIT=$?
     elif command -v python >/dev/null 2>&1; then
       OUTPUT=$(cd "$ROOT" && python -m unittest "$REL_TEST" 2>&1); EXIT=$?
+    fi
+    ;;
+  ps1|psm1)
+    # Pester 5 or later. Silent when pwsh or Pester is missing. The path goes in through
+    # the environment, so quotes in a file name cannot change the command.
+    if command -v pwsh >/dev/null 2>&1; then
+      OUTPUT=$(cd "$ROOT" && AUTO_TEST_FILE="$REL_TEST" pwsh -NoProfile -NonInteractive -Command '
+        if (-not (Get-Module -ListAvailable -Name Pester | Where-Object { $_.Version -ge [version]"5.0" })) { exit 0 }
+        $r = Invoke-Pester -Path $env:AUTO_TEST_FILE -Output None -PassThru
+        if ($r.FailedCount -gt 0) { $r.Failed | ForEach-Object { "{0}: {1}" -f $_.ExpandedPath, $_.ErrorRecord }; exit 1 }' 2>&1); EXIT=$?
     fi
     ;;
   go)

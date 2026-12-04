@@ -39,9 +39,15 @@ if [[ -z "$REPO_SLUG" ]]; then
     exit 1
 fi
 
-# Run tests
+# Derived templates (templates/powershell) must match claude-code plus their overlay.
+bash scripts/build-templates.sh --check
+
+# Run the self-test on every template
 echo "Running test suite..."
-bash bootstrap.sh --test
+while IFS= read -r tname; do
+    echo "Self-test: template $tname"
+    bash bootstrap.sh --test --template "$tname"
+done < <(bash bootstrap.sh --list-templates)
 echo "Tests passed."
 
 # Syntax check
@@ -64,7 +70,7 @@ sed -i "s|## \[$VERSION\] - \(.*\)$|## [$VERSION] - \1 -- CRC32(bootstrap.sh) \`
 echo "CRC stamped: $CRC"
 
 # Commit
-git add CHANGELOG.md tasks/todo.md bootstrap.sh lib/ templates/ docs/ RELEASING.md release.sh public-files.txt scripts/ 2>/dev/null || true
+git add CHANGELOG.md tasks/todo.md bootstrap.sh lib/ templates/ overlays/ docs/ RELEASING.md release.sh public-files.txt scripts/ 2>/dev/null || true
 git diff --cached --quiet && { echo "Nothing staged to commit."; } || \
     git commit -m "Release $TAG"
 
