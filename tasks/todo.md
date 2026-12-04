@@ -31,6 +31,7 @@ These change other projects. Each needs per-project review or confirmation by de
 
 ## Done
 
+- **v3.5.1**: template menu asked once (choice passed through the screen relaunch); agent menu lists only installed agents and names the project and template.
 - **v3.5.0**: `powershell` template (ps- prefix) built from claude-code + `overlays/powershell` by `scripts/build-templates.sh`; tutorial `program.ps1` for 5.1 and 7, Pester tests, PSScriptAnalyzer rules; `.mkproj` records `template_name`; audit and rename-prefix keep `ps-`; `--test --template`; auto-test hook runs Pester.
 - **v3.4.1**: `audit .` resolves the real folder name; `audit --help` prints usage; `--version` and diagnose show `+SHORTHASH`.
 - **v3.4.0**: `mkproj audit` (report only, fleet walker, gates for dirty tree, live session, lock, not git), `protect`, `unprotect`, ledger. 9 new tests.

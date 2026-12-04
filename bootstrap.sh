@@ -8,7 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
-MKPROJ_VERSION="3.5.0"
+MKPROJ_VERSION="3.5.1"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -484,6 +484,7 @@ initialize() {
     fi
     validate_project_path "$PROJECT_DIR"
     # Resolve template (skip for modes that don't create a project)
+    local _relaunch_args=("$@")
     if [[ "$MODE" == setup || "$MODE" == test ]]; then
         if [[ -z "$TEMPLATE_NAME" ]]; then
             # A name with a template prefix (ps-) picks that template as the default.
@@ -493,6 +494,8 @@ initialize() {
             else
                 TEMPLATE_NAME="${_by_name:-$(_default_template_name)}"
             fi
+            # The screen relaunch below runs bootstrap.sh again; pass the choice so it is not asked twice.
+            _relaunch_args+=(--template "$TEMPLATE_NAME")
         fi
         if [[ ! "$TEMPLATE_NAME" =~ ^[a-z][a-z0-9-]*$ || "$TEMPLATE_NAME" == global || ! -d "$TEMPLATES_DIR/$TEMPLATE_NAME" ]]; then
             err "Template '$TEMPLATE_NAME' not found in $TEMPLATES_DIR"; return 1
@@ -506,7 +509,7 @@ initialize() {
     fi
     if [[ "$MODE" == setup && "$LAUNCH_AGENT" != none && -z "${STY:-}" ]]; then
         command -v screen >/dev/null || { err "screen is required for an interactive launch."; return 1; }
-        exec screen -S "$PROJECT_NAME" bash -c '"$1" "${@:2}"; status=$?; (( status == 0 )) || exit "$status"; exec bash' bash "$BOOTSTRAP_DIR/bootstrap.sh" "$@"
+        exec screen -S "$PROJECT_NAME" bash -c '"$1" "${@:2}"; status=$?; (( status == 0 )) || exit "$status"; exec bash' bash "$BOOTSTRAP_DIR/bootstrap.sh" "${_relaunch_args[@]}"
     fi
 }
 
@@ -548,11 +551,7 @@ phase1_preflight() {
     fi
 
     check_repo_destination
-    if [[ "$LAUNCH_AGENT" == ask ]]; then
-        local agent_choice
-        read_choice agent_choice "Launch 1) Claude 2) Codex 3) none [1]: " 1 123
-        case "$agent_choice" in 1) LAUNCH_AGENT=claude;; 2) LAUNCH_AGENT=codex;; 3) LAUNCH_AGENT=none;; esac
-    fi
+    if [[ "$LAUNCH_AGENT" == ask ]]; then prompt_launch_agent; fi
     if [[ "$LAUNCH_AGENT" != none ]]; then
         command -v "$LAUNCH_AGENT" >/dev/null || { err "Selected agent is not installed: $LAUNCH_AGENT"; return 1; }
     fi
@@ -650,6 +649,21 @@ list_templates() {
         if [[ "$n" != "$def" ]]; then echo "$n"; fi
     done < <(find "$TEMPLATES_DIR" -mindepth 1 -maxdepth 1 -type d \
                 ! -name 'global' -print0 | sort -z)
+}
+
+# prompt_launch_agent -- sets LAUNCH_AGENT. Offers only the supported agents that are
+# installed when it runs; "none" is always the last choice.
+prompt_launch_agent() {
+    local agents=() agent menu="" keys="" agent_choice i
+    for agent in claude codex; do
+        if command -v "$agent" >/dev/null 2>&1; then agents+=("$agent"); fi
+    done
+    agents+=(none)
+    for (( i=0; i<${#agents[@]}; i++ )); do
+        menu+=" $((i+1))) ${agents[$i]^}"; keys+="$((i+1))"
+    done
+    read_choice agent_choice "Agent to start in $PROJECT_NAME ($TEMPLATE_NAME template):$menu [1]: " 1 "$keys" || return
+    LAUNCH_AGENT="${agents[$((agent_choice-1))]}"
 }
 
 # prompt_template_select [DEFAULT]  DEFAULT: the template to offer first (from the name prefix).

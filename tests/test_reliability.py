@@ -1261,6 +1261,37 @@ class PowerShellTemplateTests(unittest.TestCase):
         self.shell('registry_create "$1" 9.9.9 "[]" claude', project)
         self.assertNotIn("template_name", json.loads((project/".mkproj").read_text()))
 
+    def fake_bin(self, *names):
+        bin_dir = self.base/"bin"; bin_dir.mkdir(exist_ok=True)
+        for name in names:
+            path = bin_dir/name
+            path.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$FAKE_ARGS"\n')
+            path.chmod(0o755)
+        return bin_dir
+
+    def test_screen_relaunch_passes_the_chosen_template(self):
+        bin_dir = self.fake_bin("screen")
+        args_file = self.base/"screen-args"
+        env = {"STY": None, "FAKE_ARGS": str(args_file), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+        for argv, expected in ((["ps-demo"], "powershell"), (["--template", "claude-code", "demo"], "claude-code")):
+            command("bash", ROOT/"bootstrap.sh", *argv, cwd=self.base, env=env, data="")
+            args = args_file.read_text().split("\n")
+            self.assertEqual(args.count("--template"), 1, args)
+            self.assertEqual(args[args.index("--template") + 1], expected)
+
+    def test_launch_menu_lists_only_installed_agents(self):
+        cases = ((("claude",), "2", "none"), (("claude", "codex"), "2", "codex"), ((), "1", "none"))
+        for installed, answer, expected in cases:
+            shutil.rmtree(self.base/"bin", ignore_errors=True)
+            bin_dir = self.fake_bin(*installed)
+            out = self.shell('PATH="$1"; PROJECT_NAME=ps-x; TEMPLATE_NAME=powershell; '
+                             'prompt_launch_agent; echo "$LAUNCH_AGENT"', bin_dir, data=answer + "\n").stdout
+            self.assertEqual(out.strip(), expected, installed)
+        bin_dir = self.fake_bin("claude")
+        result = self.shell('PATH="$1"; PROJECT_NAME=x; TEMPLATE_NAME=t; prompt_launch_agent',
+                            bin_dir, data="3\n", ok=False)
+        self.assertNotEqual(result.returncode, 0)
+
     def test_audit_expects_ps_prefix_for_powershell_projects(self):
         fleet = self.base/"fleet"; fleet.mkdir()
         def project(name, template=None):

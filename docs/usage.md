@@ -59,7 +59,8 @@ The template choice:
 
 1. `--template NAME` wins.
 2. Else a name that starts with a template prefix picks that template (`ps-` -> `powershell`).
-   At a terminal, the template menu offers it as the default.
+   At a terminal, the template menu offers it as the default. The menu is asked once:
+   the choice is passed on when setup restarts inside `screen` (which clears the terminal).
 3. Else the default template (`templates/.default`).
 
 A project made from a template with a prefix keeps that prefix. `.mkproj` records
@@ -92,7 +93,9 @@ If `mkproj` is on your PATH:
     printf '\n\n\n' | mkproj --agent=claude --no-global my-project-name
 
 Prompt answers accept one ASCII character. Confirmations accept y/n or Y/N.
-Agent choice accepts 1-3, Claude model choice 1-8, and effort choice 1-4.
+The agent menu lists only the supported agents (Claude, Codex) that are installed
+when setup runs, then None, and names the project and template it applies to.
+Agent choice accepts the listed numbers, Claude model choice 1-8, and effort choice 1-4.
 Enter selects the displayed default; invalid and overlong answers reprompt;
 EOF aborts. Input is never truncated into a valid choice.
 
