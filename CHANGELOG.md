@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.8.0] - 2026-12-12 -- CRC32(bootstrap.sh) `65139c8a`
+
+### Added
+- `codex` and `python` templates (built from claude-code plus `overlays/codex` and `overlays/python`). The template menu is now claude-code, codex, powershell, python. Enter picks claude-code. The `python` template adds a `pyproject.toml` (pytest and ruff settings). Each template can name its default agent in `templates/NAME/.agent`.
+- Agent menu: Claude Code, Codex, Claude Desktop, Codex Desktop, None. Enter picks Claude Code (Codex for the codex template). A desktop choice writes the same files as its CLI, starts nothing, prints the project folder (and copies it to the clipboard when wl-copy, xclip or clip.exe exists), and warns when you are on SSH. `--agent=claude-desktop` and `--agent=codex-desktop` do the same without the menu. Desktop projects get no connect scripts.
+- Launch choice just before the final review: `launch MODEL in tmux` (default), `in screen`, or `in bash`. The session title is the project name (`NAME-2` when that title is taken). When the agent exits, a shell stays open in the project folder. Inside tmux, mkproj switches to the new session instead of nesting. `--mux=tmux|screen|bash` skips the question. Without a terminal, mkproj uses tmux, else screen, else bash.
+- `mkproj delete NAME|DIR [--confirm=NAME]`: removes a project and its traces outside the folder: the bare repo in ~/Repositories, the Claude Code chat history, the entry in ~/.claude.json (backed up first), and tmux or screen sessions with the project name. It lists everything first, warns about uncommitted work, unpushed commits and responses/ files, shows a warning banner, and needs the project name typed. It refuses a folder without `.mkproj`, a protected project, a live agent session and a shell inside the folder. GitHub and other remotes are never touched.
+- `mkproj` with no name prints a short help text instead of a name error.
+- A warning before any work when git user.name or user.email is not set.
+
+### Changed
+- Model default is `opusplan` and effort default is `medium`. The Claude options (bypass, model, effort) are asked during setup, before the final review, not after the project is built.
+- The global shell and hooks question explains what it changes, defaults to Y, and is skipped when the setup is already on the machine.
+- Setup no longer restarts itself inside screen at the start. This also removes the repeated template question.
+- The SYNOPSIS in `mkproj help` is in alphabetical order.
+
 ## [3.7.0] - 2026-12-04 -- CRC32(bootstrap.sh) `4d1ea5c6`
 
 ### Added

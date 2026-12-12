@@ -371,7 +371,7 @@ class ReliabilityTests(unittest.TestCase):
         marker=self.base/"agent"
         (wrapper/"codex").write_text("#!/bin/bash\nprintf '%s' \"$PWD\" > "+str(marker)+"\n")
         (wrapper/"codex").chmod(0o755)
-        self.shell('PROJECT_DIR="$1"; LAUNCH_AGENT=codex; launch_agent',project,
+        self.shell('PROJECT_DIR="$1"; PROJECT_NAME=project; MUX=bash; LAUNCH_AGENT=codex; launch_agent',project,
                    env={"PATH":str(wrapper)+":"+os.environ["PATH"]})
         self.assertEqual(marker.read_text(),str(project))
         marker.unlink()
@@ -1457,27 +1457,24 @@ class PowerShellTemplateTests(unittest.TestCase):
             path.chmod(0o755)
         return bin_dir
 
-    def test_screen_relaunch_passes_the_chosen_template(self):
-        bin_dir = self.fake_bin("screen")
+    def test_setup_does_not_wrap_itself_in_screen(self):
+        # The launch choice (tmux, screen, bash) is asked near the end; setup no longer restarts in screen.
+        bin_dir = self.fake_bin("screen", "tmux")
         args_file = self.base/"screen-args"
-        env = {"STY": None, "FAKE_ARGS": str(args_file), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-        for argv, expected in ((["ps-demo"], "powershell"), (["--template", "claude-code", "demo"], "claude-code")):
-            command("bash", ROOT/"bootstrap.sh", *argv, cwd=self.base, env=env, data="")
-            args = args_file.read_text().split("\n")
-            self.assertEqual(args.count("--template"), 1, args)
-            self.assertEqual(args[args.index("--template") + 1], expected)
+        env = {"STY": None, "TMUX": None, "FAKE_ARGS": str(args_file), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+        command("bash", ROOT/"bootstrap.sh", "ps-demo", cwd=self.base, env=env, data="", ok=False)
+        self.assertFalse(args_file.exists())
 
-    def test_launch_menu_lists_only_installed_agents(self):
-        cases = ((("claude",), "2", "none"), (("claude", "codex"), "2", "codex"), ((), "1", "none"))
-        for installed, answer, expected in cases:
-            shutil.rmtree(self.base/"bin", ignore_errors=True)
-            bin_dir = self.fake_bin(*installed)
+    def test_launch_menu_choices_and_defaults(self):
+        cases = (("1", "claude/cli"), ("2", "codex/cli"), ("3", "claude/desktop"), ("4", "codex/desktop"),
+                 ("5", "none/cli"), ("", "claude/cli"))
+        bin_dir = self.fake_bin()
+        for answer, expected in cases:
             out = self.shell('PATH="$1"; PROJECT_NAME=ps-x; TEMPLATE_NAME=powershell; '
-                             'prompt_launch_agent; echo "$LAUNCH_AGENT"', bin_dir, data=answer + "\n").stdout
-            self.assertEqual(out.strip(), expected, installed)
-        bin_dir = self.fake_bin("claude")
+                             'prompt_launch_agent; echo "$LAUNCH_AGENT/$LAUNCH_CLIENT"', bin_dir, data=answer + "\n").stdout
+            self.assertEqual(out.strip(), expected, answer)
         result = self.shell('PATH="$1"; PROJECT_NAME=x; TEMPLATE_NAME=t; prompt_launch_agent',
-                            bin_dir, data="3\n", ok=False)
+                            bin_dir, data="9\n", ok=False)
         self.assertNotEqual(result.returncode, 0)
 
     def test_audit_expects_ps_prefix_for_powershell_projects(self):

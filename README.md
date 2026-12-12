@@ -82,6 +82,10 @@ No underscores (`my_tool` -> `my-tool`), no trailing or consecutive hyphens, no 
 keywords. Older folders with an underscore keep working. The Python package under `src/`
 uses underscores (`my-tool` -> `src/my_tool/`).
 
+Choose the template (claude-code, codex, powershell, python), the agent (Claude Code, Codex,
+Claude Desktop, Codex Desktop, None) and where to run it (tmux, screen, bash) at the prompts.
+`mkproj delete NAME` removes a project and its traces. `mkproj` alone prints a short help.
+
 Remote access: every new project gets `connect.ps1` (Windows) and `connect.sh` (Linux). They
 open or re-attach to a screen session on this host that runs `claude remote-control` in the
 project. `mkproj connect [DIR]` writes them for an older project. See docs/usage.md.
@@ -143,7 +147,7 @@ never edits user-global configuration, never pushes, and cleans up on failure.
 ## Install and customize
 
 Requires Linux, Bash 4.3+, Python 3.12+ with venv support, Git, jq, and flock.
-screen is needed for interactive screen launch; the selected agent must be installed.
+tmux (default) or screen is needed for an interactive launch (`--mux=bash` skips it); the selected agent must be installed.
 The installer supports apt-based Linux systems. Windows compatibility is deferred.
 
     bash install.sh --check

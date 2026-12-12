@@ -36,6 +36,14 @@ accept validate_cli_args
 for arg in --help -h --usage --test my_tool; do accept validate_cli_args "$arg"; done
 accept validate_cli_args connect
 accept validate_cli_args connect /tmp/some-dir --agent=codex
+accept validate_cli_args --mux=tmux myproj
+accept validate_cli_args --mux=screen myproj
+accept validate_cli_args --mux=bash myproj
+reject validate_cli_args --mux=none myproj
+for a in claude codex none claude-desktop codex-desktop; do accept validate_cli_args --agent=$a myproj; done
+reject validate_cli_args --agent=chatgpt-desktop myproj
+reject validate_cli_args --mux=zellij myproj
+reject validate_cli_args --mux=tmux --mux=screen myproj
 accept validate_cli_args --test --template powershell
 accept validate_cli_args --template powershell --test
 reject validate_cli_args --help --template powershell

@@ -190,5 +190,5 @@ dry_run() {
         warn "Existing bare destination detected; normal setup will validate it and refuse a collision."
     fi
     log "Would verify before committing only generated files."
-    log "Global setup is opt-in; selected agent: $LAUNCH_AGENT."
+    log "Global setup is asked once per machine (skipped when already set up); selected agent: $LAUNCH_AGENT."
 }

@@ -42,6 +42,9 @@ fi
 # Derived templates (templates/powershell) must match claude-code plus their overlay.
 bash scripts/build-templates.sh --check
 
+# Launch, menu and delete tests (the input suite runs inside each template self-test)
+for t in tests/test-launch.sh tests/test-delete.sh; do bash "$t"; done
+
 # Run the self-test on every template
 echo "Running test suite..."
 while IFS= read -r tname; do

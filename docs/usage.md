@@ -67,8 +67,7 @@ The template choice:
 
 1. `--template NAME` wins.
 2. Else a name that starts with a template prefix picks that template (`ps-` -> `powershell`).
-   At a terminal, the template menu offers it as the default. The menu is asked once:
-   the choice is passed on when setup restarts inside `screen` (which clears the terminal).
+   At a terminal, the template menu offers it as the default. Enter picks `claude-code`.
 3. Else the default template (`templates/.default`).
 
 A project made from a template with a prefix keeps that prefix. `.mkproj` records
@@ -111,6 +110,18 @@ Setup confirms the target, offers a local bare origin, selects an agent if none
 was specified, offers optional global setup (default No), and shows a final plan.
 New directories are created only after preflight confirmations. Existing origins
 are never rewritten and unrelated bare collisions abort without changes.
+
+## Delete a project
+
+    mkproj delete NAME|DIR [--confirm=NAME]
+
+Removes a project that mkproj made, and its traces outside the folder: the bare repo in
+~/Repositories, the Claude Code chat history for the folder, the folder's entry in
+~/.claude.json (backed up first), and tmux or screen sessions named after the project.
+GitHub and other remotes, ~/.bashrc and the global hooks are not touched. mkproj lists
+everything, warns about uncommitted work, unpushed commits and responses/ files, then you
+type the project name to go on. Enter or any other text cancels. Without a terminal, pass
+`--confirm=NAME`; without it, mkproj prints the plan and deletes nothing.
 
 ## Remote connect scripts
 

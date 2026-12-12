@@ -10,7 +10,7 @@ missing automatically via `apt`. You do not need to install these manually first
 | `git` | any | version control for bootstrapped projects |
 | `python3` | 3.12+ | virtual environment and project runtime |
 | `jq` | any | reads and writes `settings.json` safely |
-| `screen` | any | named terminal session per project |
+| `tmux` or `screen` | any | named terminal session per project (tmux is the default) |
 | `~/bin` in PATH | — | so `mkproj` is found on the command line |
 
 ## 2. Install steps

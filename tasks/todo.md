@@ -44,6 +44,7 @@ These change other projects. Each needs per-project review or confirmation by de
 - **v3.4.0**: `mkproj audit` (report only, fleet walker, gates for dirty tree, live session, lock, not git), `protect`, `unprotect`, ledger. 9 new tests.
 
 - **v3.3.1**: `diagnose --hooks` honors each hook's own timeout; `--test` works without tests/; `public-files.txt` and `scripts/publish-public.sh` (public/dev split tooling, not yet switched on). Mempalace hooks use an absolute path.
+- **v3.8.0**: codex and python templates, agent menu with Claude and Codex desktop choices, tmux/screen/bash launch choice before the review, opusplan/medium defaults, `mkproj delete`, short help with no name, alphabetized synopsis. 361 input checks, 41 launch checks, 19 delete checks, 104 reliability tests.
 - **v3.3.0**: `scan --privacy` + CI workflow, `diagnose --hooks` + hook timeout config, agent-choice filter, old-default overwrite, `dedupe-md`, `reap`, `rename-prefix`. 325 input checks, 65 reliability tests pass. Client updated.
 - **v3.2.3**: pre-commit and pre-push guards now block force-added ignored files (`check-ignore --no-index`); reliability tests updated to the v3 layout, 28 of 28 pass.
 - **v3.2.2**: false "failed in phase initialize" on a clean clone; template menu printed to stderr; `mkproj --test` checks the tree under test. Installed from a clone into `~/Apps/project-bootstrap`.

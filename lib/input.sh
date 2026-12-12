@@ -44,9 +44,12 @@ parse_args() {
     PROJECT_ARG=""
     HAS_PROJECT_ARG=false
     LAUNCH_AGENT=ask
+    LAUNCH_CLIENT=cli    # cli: start the agent in a terminal. desktop: print the folder, start nothing.
+    MUX=ask
     NO_GLOBAL=false
     INSTALL_KEYBINDINGS=false
     SCAN_DIR=""
+    CONFIRM_NAME=""
     YES_MODE=false
     QUIET=false
     VERBOSE=false
@@ -62,7 +65,7 @@ parse_args() {
     MIN_AGE_DAYS=60
     MIN_AGE_SEEN=false
     EXCLUDE_NAMES=()
-    local arg mode_seen=false agent_seen=false next_is_force=false next_is_file=false next_is_template=false
+    local arg mode_seen=false agent_seen=false mux_seen=false next_is_force=false next_is_file=false next_is_template=false
     local next_is_age=false next_is_exclude=false
 
     # Accept bare command words as the first arg (e.g. mkproj update DIR).
@@ -90,6 +93,7 @@ parse_args() {
             protect)  set -- --protect       "${@:2}" ;;
             unprotect) set -- --unprotect    "${@:2}" ;;
             connect)  set -- --connect       "${@:2}" ;;
+            delete)   set -- --delete        "${@:2}" ;;
             tiers)    set -- --list-tiers    "${@:2}" ;;
             test)     set -- --test          "${@:2}" ;;
             diagnose) set -- --doctor        "${@:2}" ;;
@@ -136,7 +140,7 @@ parse_args() {
             --help|-h|--usage|--test|--doctor|--diagnose|--dry-run|--update|--scan|--status|\
             --pending|--adopt|--migrate|--version|--safe-update|--check|--report|--accept|\
             --restore-infra|--list-tiers|--list-templates|--reap|--rename-prefix|--dedupe-md|\
-            --audit|--protect|--unprotect|--connect)
+            --audit|--protect|--unprotect|--connect|--delete)
                 [[ "$mode_seen" == false ]] || { err "Choose one command mode."; return 1; }
                 mode_seen=true
                 case "$arg" in
@@ -165,10 +169,18 @@ parse_args() {
                     --protect)              MODE=protect ;;
                     --unprotect)            MODE=unprotect ;;
                     --connect)              MODE=connect ;;
+                    --delete)               MODE=delete ;;
                 esac ;;
-            --agent=claude|--agent=codex|--agent=none)
+            --agent=claude|--agent=codex|--agent=none|--agent=claude-desktop|--agent=codex-desktop)
                 [[ "$agent_seen" == false ]] || { err "Duplicate agent option."; return 1; }
-                LAUNCH_AGENT="${arg#--agent=}"; agent_seen=true ;;
+                LAUNCH_AGENT="${arg#--agent=}"; agent_seen=true
+                # A desktop app reads the same project files as its CLI, so only the launch step differs.
+                case "$LAUNCH_AGENT" in
+                    *-desktop) LAUNCH_CLIENT=desktop; LAUNCH_AGENT="${LAUNCH_AGENT%-desktop}" ;;
+                esac ;;
+            --mux=tmux|--mux=screen|--mux=bash)
+                [[ "$mux_seen" == false ]] || { err "Duplicate --mux option."; return 1; }
+                MUX="${arg#--mux=}"; mux_seen=true ;;
             --no-global)
                 [[ "$NO_GLOBAL" == false ]] || { err "Duplicate --no-global."; return 1; }
                 NO_GLOBAL=true ;;
@@ -184,6 +196,10 @@ parse_args() {
             --force-file)    next_is_force=true ;;
             --file)          next_is_file=true ;;
             --template)      next_is_template=true ;;
+            --confirm=*)
+                [[ -z "$CONFIRM_NAME" ]] || { err "Duplicate --confirm."; return 1; }
+                CONFIRM_NAME="${arg#--confirm=}"
+                [[ -n "$CONFIRM_NAME" ]] || { err "--confirm needs the project name: --confirm=NAME"; return 1; } ;;
             --min-age-days)  next_is_age=true ;;
             --exclude)       next_is_exclude=true ;;
             -*)
@@ -229,6 +245,12 @@ parse_args() {
     fi
     if [[ "$PRIVACY_SCAN" == true && "$MODE" != scan ]]; then
         err "--privacy is only valid with scan."; return 1
+    fi
+    if [[ -n "$CONFIRM_NAME" && "$MODE" != delete ]]; then
+        err "--confirm is only valid with delete."; return 1
+    fi
+    if [[ "$MODE" == delete && "$HAS_PROJECT_ARG" == false ]]; then
+        err "delete needs a project name or folder: mkproj delete NAME"; return 1
     fi
     if [[ "$MIN_AGE_SEEN" == true && "$MODE" != reap ]]; then
         err "--min-age-days is only valid with reap."; return 1

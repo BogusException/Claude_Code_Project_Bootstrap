@@ -8,7 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
-MKPROJ_VERSION="3.7.0"
+MKPROJ_VERSION="3.8.0"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -43,6 +43,7 @@ source "$BOOTSTRAP_DIR/lib/agent.sh"
 source "$BOOTSTRAP_DIR/lib/dedupe.sh"
 source "$BOOTSTRAP_DIR/lib/audit.sh"
 source "$BOOTSTRAP_DIR/lib/connect.sh"
+source "$BOOTSTRAP_DIR/lib/delete.sh"
 CREATED_FILES=()
 TEST_ROOT=""
 TEST_PARENT=""
@@ -58,33 +59,34 @@ NAME
        mkproj - bootstrap and maintain Claude Code Python projects
 
 SYNOPSIS
-       mkproj [--no-global] [--agent=claude|codex|none] [--keybindings] NAME
-       mkproj update  [DIR] [--force-file REL_PATH]
-       mkproj update  [DIR] --safe
-       mkproj check   [DIR]
-       mkproj report  [DIR]
+       mkproj [--no-global] [--agent=claude|codex|claude-desktop|codex-desktop|none] [--mux=tmux|screen|bash] [--keybindings] NAME
        mkproj accept  DIR --file REL_PATH
+       mkproj adopt   [NAME]
+       mkproj audit   [DIR] [--quiet] [--porcelain] [--exclude NAME]...
+       mkproj check   [DIR]
+       mkproj connect [DIR] [--agent=claude|codex|claude-desktop|codex-desktop|none]
+       mkproj dedupe-md [DIR] [--apply]
+       mkproj delete  NAME|DIR [--confirm=NAME]
+       mkproj diagnose [NAME]
+       mkproj diagnose --hooks [SETTINGS_JSON]
+       mkproj help
+       mkproj migrate [DIR] [--apply]
+       mkproj pending [DIR]
+       mkproj preview [--no-global] [--agent=claude|codex|claude-desktop|codex-desktop|none] [NAME]
+       mkproj protect [DIR]
+       mkproj reap    [DIR] [--apply] [--min-age-days N]
+       mkproj rename-prefix [DIR] [--apply] [--exclude NAME]...
+       mkproj report  [DIR]
        mkproj restore [DIR]
-       mkproj tiers   [DIR]
        mkproj scan    [DIR]
        mkproj scan    --privacy [DIR]
        mkproj status  [DIR]
-       mkproj pending [DIR]
-       mkproj adopt   [NAME]
-       mkproj migrate [DIR] [--apply]
-       mkproj reap    [DIR] [--apply] [--min-age-days N]
-       mkproj rename-prefix [DIR] [--apply] [--exclude NAME]...
-       mkproj dedupe-md [DIR] [--apply]
-       mkproj audit   [DIR] [--quiet] [--porcelain] [--exclude NAME]...
-       mkproj protect [DIR]
-       mkproj unprotect [DIR]
-       mkproj connect [DIR] [--agent=claude|codex|none]
-       mkproj preview [--no-global] [--agent=claude|codex|none] [NAME]
-       mkproj diagnose [NAME]
-       mkproj diagnose --hooks [SETTINGS_JSON]
        mkproj test
+       mkproj tiers   [DIR]
+       mkproj unprotect [DIR]
+       mkproj update  [DIR] [--force-file REL_PATH]
+       mkproj update  [DIR] --safe
        mkproj version
-       mkproj help
 
        All commands also accept the legacy --option form (--update, --check,
        --scan, --doctor, --dry-run, etc.) for backward compatibility.
@@ -127,14 +129,22 @@ OPTIONS
               Skip changes to ~/.bashrc, ~/.claude/settings.json, and global
               hooks. Useful when running in CI or on shared machines.
 
-       --agent=claude|codex|none
-              Choose the agent for the project. Default: ask. The choice gates
+       --agent=claude|codex|claude-desktop|codex-desktop|none
+              Choose the agent for the project. Default: ask. The desktop
+              values write the same files as claude or codex but start
+              nothing: mkproj prints the folder to open in the app. The choice gates
               what mkproj installs and manages, and is stored as "agent" in
               .mkproj. claude: CLAUDE.md and .claude/ (no AGENTS.md). codex:
               AGENTS.md (no CLAUDE.md, no Claude hooks, rules, skills or
               settings.json). none: everything. With update, scan or adopt the
               stored value is used; if none is stored, mkproj asks, or fails
               when there is no terminal (pass --agent=X to answer it).
+
+       --mux=tmux|screen|bash
+              Where the agent runs. Default: ask, with tmux as the answer for
+              Enter. The session title is the project name. Without a
+              terminal (or with --yes) mkproj uses tmux, else screen, else
+              bash. The question comes just before the final review.
 
        --keybindings
               Install ~/.claude/keybindings.json from the bundled template.
@@ -319,7 +329,21 @@ MODES
               .gitignore. A script you edited is backed up to
               backups/connect-TIMESTAMP/ before it is replaced.
 
-       preview [--no-global] [--agent=claude|codex|none] [NAME]
+       delete NAME|DIR [--confirm=NAME]
+              Delete a project that mkproj made, and every trace outside its
+              folder: the bare repo in ~/Repositories (origin, or NAME.git),
+              the Claude Code chat history for the folder, its entry in
+              ~/.claude.json (backed up first), and tmux or screen sessions
+              named NAME. GitHub and other remotes, ~/.bashrc and the global
+              hooks are never touched. mkproj lists everything first, warns
+              about uncommitted work, unpushed commits and responses/ files,
+              then you must type the project name to go on (Enter cancels).
+              Without a terminal, pass --confirm=NAME or nothing is deleted.
+              It refuses a folder with no .mkproj marker, a protected
+              project, a folder with a live claude or codex session, and a
+              shell that is inside the folder.
+
+       preview [--no-global] [--agent=claude|codex|claude-desktop|codex-desktop|none] [NAME]
               Show what would be created or changed without writing anything.
 
        diagnose --hooks [SETTINGS_JSON]
@@ -372,8 +396,9 @@ EXIT STATUS
 ENVIRONMENT
        HOME          Locates ~/.claude/ for global configuration.
        TMPDIR        Scratch space for --test mode.
-       STY           If unset, mkproj wraps itself in a screen session for
-                     interactive agent launches.
+       STY, TMUX     When set, mkproj is already inside screen or tmux. Launching
+                     into the same multiplexer is avoided: tmux switches to the
+                     new session, screen runs the agent in the current one.
 
 NAMES
        New project names are kebab-case: 1-64 ASCII characters, starting
@@ -441,6 +466,27 @@ SEE ALSO
        https://github.com/BogusException/project-bootstrap
 MANPAGE
 }
+# short_help -- what mkproj prints when it is run with no name (and the folder is not a valid project name).
+short_help() {
+    cat <<'TXT'
+mkproj makes a new project folder with git, a Python venv, and agent files, and keeps it up to date.
+
+Make a project (run it in the folder that will hold the new project):
+  mkproj NAME                  lowercase letters, digits and hyphens, e.g. mkproj my-tool
+
+Commands (a to z; mkproj help has the full manual):
+  accept  adopt  audit  check  connect  dedupe-md  delete  diagnose  help
+  migrate  pending  preview  protect  reap  rename-prefix  report  restore
+  scan  status  test  tiers  unprotect  update  version
+
+Common:
+  mkproj preview NAME          show what would be created, change nothing
+  mkproj audit ~/Projects      check every project against the standard
+  mkproj update DIR            bring one project up to date
+  mkproj delete NAME           remove a project and all its traces (asks first)
+  mkproj help                  the full manual
+TXT
+}
 cleanup_test() {
     [[ -n "$TEST_ROOT" && -d "$TEST_ROOT" && ! -L "$TEST_ROOT" &&
        "$TEST_ROOT" == "$TEST_PARENT"/mkproj-test.* ]] || return 0
@@ -449,7 +495,7 @@ cleanup_test() {
 initialize() {
     parse_args "$@"
     CONFIGURE_GLOBAL=false
-    if [[ "$MODE" == help || "$MODE" == version || "$MODE" == list-templates ]]; then
+    if [[ "$MODE" == help || "$MODE" == version || "$MODE" == list-templates || "$MODE" == delete ]]; then
         return 0
     fi
     if [[ "$MODE" == scan || "$MODE" == status || "$MODE" == pending || \
@@ -503,12 +549,19 @@ initialize() {
     else
         PROJECT_DIR="$PWD"
         PROJECT_NAME="$(basename "$PROJECT_DIR")"
+        # No name: bootstrap in place only in a folder with a valid name that is empty or already has a
+        # .git (a re-run after a failed setup resumes). Anywhere else the person most likely forgot the
+        # name, so show help instead of an error.
+        if [[ "$MODE" == setup ]] && { ! validate_name "$PROJECT_NAME" >/dev/null 2>&1 \
+              || { [[ ! -e "$PROJECT_DIR/.git" ]] \
+                   && [[ -n "$(find "$PROJECT_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; }; }; then
+            short_help; exit 2
+        fi
         if [[ "$MODE" != doctor && "$MODE" != diagnose-hooks && "$MODE" != accept ]]; then validate_name "$PROJECT_NAME"; fi
     fi
     validate_project_path "$PROJECT_DIR"
     if [[ "$MODE" == setup ]]; then validate_new_name "$PROJECT_NAME" || return 1; fi
     # Resolve template (skip for modes that don't create a project)
-    local _relaunch_args=("$@")
     if [[ "$MODE" == setup || "$MODE" == test ]]; then
         if [[ -z "$TEMPLATE_NAME" ]]; then
             # A name with a template prefix (ps-) picks that template as the default.
@@ -518,8 +571,6 @@ initialize() {
             else
                 TEMPLATE_NAME="${_by_name:-$(_default_template_name)}"
             fi
-            # The screen relaunch below runs bootstrap.sh again; pass the choice so it is not asked twice.
-            _relaunch_args+=(--template "$TEMPLATE_NAME")
         fi
         if [[ ! "$TEMPLATE_NAME" =~ ^[a-z][a-z0-9-]*$ || "$TEMPLATE_NAME" == global || ! -d "$TEMPLATES_DIR/$TEMPLATE_NAME" ]]; then
             err "Template '$TEMPLATE_NAME' not found in $TEMPLATES_DIR"; return 1
@@ -531,10 +582,30 @@ initialize() {
         fi
         MODULE_NAME="${PROJECT_NAME//-/_}"
     fi
-    if [[ "$MODE" == setup && "$LAUNCH_AGENT" != none && -z "${STY:-}" ]]; then
-        command -v screen >/dev/null || { err "screen is required for an interactive launch."; return 1; }
-        exec screen -S "$PROJECT_NAME" bash -c '"$1" "${@:2}"; status=$?; (( status == 0 )) || exit "$status"; exec bash' bash "$BOOTSTRAP_DIR/bootstrap.sh" "${_relaunch_args[@]}"
+}
+
+# global_is_configured -- true when the global shell and hook setup is already on this machine.
+global_is_configured() {
+    local bashrc="${1:-$HOME}/.bashrc"
+    grep -q "auto-venv cd override" "$bashrc" 2>/dev/null \
+        && grep -q "CLAUDE_PROTECTED_BRANCHES" "$bashrc" 2>/dev/null \
+        && [[ -e "${1:-$HOME}/.claude/hooks/auto-import-skill.sh" ]]
+}
+
+# check_git_identity -- the first commit fails without a name and email; say so before any work.
+check_git_identity() {
+    if [[ -z "$(git config --get user.name 2>/dev/null)" || -z "$(git config --get user.email 2>/dev/null)" ]]; then
+        warn "git user.name or user.email is not set. The first commit will fail. Run: git config --global user.name \"Your Name\"; git config --global user.email you@example.com"
     fi
+}
+
+# launch_summary -- one line for the "What will be set up" review.
+launch_summary() {
+    case "$LAUNCH_AGENT/${LAUNCH_CLIENT:-cli}" in
+        none/*)       echo "nothing (agent: none)" ;;
+        */desktop)    echo "nothing started. Open $PROJECT_DIR in ${LAUNCH_AGENT^} Desktop" ;;
+        *)            echo "$LAUNCH_MODEL_LABEL in ${MUX/ask/tmux} (session title: $PROJECT_NAME)" ;;
+    esac
 }
 
 # ─── Phase 1: Preflight ───────────────────────────────────────────────────────
@@ -575,15 +646,35 @@ phase1_preflight() {
     fi
 
     check_repo_destination
-    if [[ "$LAUNCH_AGENT" == ask ]]; then prompt_launch_agent; fi
-    if [[ "$LAUNCH_AGENT" != none ]]; then
-        command -v "$LAUNCH_AGENT" >/dev/null || { err "Selected agent is not installed: $LAUNCH_AGENT"; return 1; }
+    if [[ "$LAUNCH_AGENT" == ask ]]; then
+        if _interactive; then prompt_launch_agent || return 1
+        else err "Agent is not set. Pass --agent=claude|codex|claude-desktop|codex-desktop|none."; return 1; fi
     fi
+    if agent_launches; then
+        command -v "$LAUNCH_AGENT" >/dev/null || { err "Selected agent is not installed: $LAUNCH_AGENT. Install it, or pick a Desktop choice."; return 1; }
+    fi
+    check_git_identity
+    if [[ "$LAUNCH_AGENT" == claude ]] && agent_launches; then prompt_claude_options || return 1
+    elif agent_launches; then LAUNCH_CMD=("$LAUNCH_AGENT"); LAUNCH_MODEL_LABEL="$LAUNCH_AGENT"; fi
     if [[ "$NO_GLOBAL" == false ]]; then
-        local global_choice
-        read_choice global_choice "Configure global shell/hooks? [y/N]: " n yYnN
-        [[ "$global_choice" != y ]] || CONFIGURE_GLOBAL=true
+        if global_is_configured; then
+            log "Global shell/hooks: already set up on this machine, nothing to ask."
+        elif _interactive; then
+            cat <<'TXT'
+
+Global setup changes files OUTSIDE this project, once per machine:
+  - ~/.bashrc: auto-activates a project's .venv when you cd into it,
+    and sets CLAUDE_PROTECTED_BRANCHES.
+  - ~/.claude/hooks: adds one hook that checks imported skills.
+Each file is backed up first. Re-running changes nothing.
+Answer Y on the first run on a new machine. N skips it; run mkproj again later to add it.
+TXT
+            local global_choice
+            read_choice global_choice "Configure global shell/hooks? [Y/n]: " y yYnN || return 1
+            [[ "$global_choice" == n ]] || CONFIGURE_GLOBAL=true
+        fi
     fi
+    prompt_mux || return 1
 
     # Summary of what will be created
     echo ""
@@ -598,11 +689,18 @@ phase1_preflight() {
     fi
     log "  Template: $TEMPLATE_NAME"
     log "  Python  : .venv + requirements.txt stub"
-    log "  Files   : CLAUDE.md  AGENTS.md  README.md  .gitignore  .env.example  run.sh  test.sh"
-    log "  Claude  : settings.json + $(find "$TEMPLATE_DIR/claude/hooks" -name '*.sh' 2>/dev/null | wc -l | tr -d ' ') hooks + $(find "$TEMPLATE_DIR/claude/rules" -name '*.md' 2>/dev/null | wc -l | tr -d ' ') rules (from templates/$TEMPLATE_NAME)"
+    log "  Agent   : ${LAUNCH_AGENT}${LAUNCH_CLIENT:+ ($LAUNCH_CLIENT)}"
+    case "$LAUNCH_AGENT" in
+        claude) log "  Files   : CLAUDE.md  README.md  .gitignore  .env.example  run.sh  test.sh  (no AGENTS.md)" ;;
+        codex)  log "  Files   : AGENTS.md  README.md  .gitignore  .env.example  run.sh  test.sh  (no CLAUDE.md, no .claude/)" ;;
+        *)      log "  Files   : CLAUDE.md  AGENTS.md  README.md  .gitignore  .env.example  run.sh  test.sh" ;;
+    esac
+    if [[ "$LAUNCH_AGENT" != codex ]]; then
+        log "  Claude  : settings.json + $(find "$TEMPLATE_DIR/claude/hooks" -name '*.sh' 2>/dev/null | wc -l | tr -d ' ') hooks + $(find "$TEMPLATE_DIR/claude/rules" -name '*.md' 2>/dev/null | wc -l | tr -d ' ') rules (from templates/$TEMPLATE_NAME)"
+    fi
     log "  Dirs    : src/${PROJECT_NAME//-/_}/  tests/  docs/  tasks/  responses/"
     log "  Global  : $CONFIGURE_GLOBAL (verified configuration backups before edits)"
-    log "  Launch  : $LAUNCH_AGENT"
+    log "  Launch  : $(launch_summary)"
     echo ""
 
     local confirm
@@ -675,19 +773,106 @@ list_templates() {
                 ! -name 'global' -print0 | sort -z)
 }
 
-# prompt_launch_agent -- sets LAUNCH_AGENT. Offers only the supported agents that are
-# installed when it runs; "none" is always the last choice.
+# template_default_agent TEMPLATE -- claude|codex, from templates/TEMPLATE/.agent (claude when absent).
+template_default_agent() {
+    local f="$TEMPLATES_DIR/$1/.agent" a=""
+    [[ "$1" =~ ^[a-z][a-z0-9-]*$ && -f "$f" ]] && a="$(tr -d '[:space:]' < "$f")"
+    case "$a" in codex) echo codex ;; *) echo claude ;; esac
+}
+
+# prompt_launch_agent -- sets LAUNCH_AGENT (claude|codex|none) and LAUNCH_CLIENT (cli|desktop).
+# Enter picks the template's default agent (Claude Code, or Codex for the codex template).
 prompt_launch_agent() {
-    local agents=() agent menu="" keys="" agent_choice i
-    for agent in claude codex; do
-        if command -v "$agent" >/dev/null 2>&1; then agents+=("$agent"); fi
+    local def=1 ch tag_c="" tag_x=""
+    [[ "$(template_default_agent "$TEMPLATE_NAME")" == codex ]] && def=2
+    command -v claude >/dev/null 2>&1 || tag_c=" (not installed)"
+    command -v codex  >/dev/null 2>&1 || tag_x=" (not installed)"
+    printf '\nAgent for %s (%s template):\n' "$PROJECT_NAME" "$TEMPLATE_NAME" >&2
+    printf '  1) Claude Code%s\n  2) Codex%s\n  3) Claude Desktop (opens the folder, starts nothing)\n  4) Codex Desktop (opens the folder, starts nothing)\n  5) None (all files, starts nothing)\n' "$tag_c" "$tag_x" >&2
+    read_choice ch "Choose agent [$def]: " "$def" 12345 || return
+    case "$ch" in
+        1) LAUNCH_AGENT=claude; LAUNCH_CLIENT=cli ;;
+        2) LAUNCH_AGENT=codex;  LAUNCH_CLIENT=cli ;;
+        3) LAUNCH_AGENT=claude; LAUNCH_CLIENT=desktop ;;
+        4) LAUNCH_AGENT=codex;  LAUNCH_CLIENT=desktop ;;
+        5) LAUNCH_AGENT=none;   LAUNCH_CLIENT=cli ;;
+    esac
+}
+
+# _interactive -- true when mkproj may ask questions.
+_interactive() { [[ "${YES_MODE:-false}" == false && -t 0 ]]; }
+
+# agent_launches -- true when the chosen agent starts in a terminal at the end.
+agent_launches() { [[ "$LAUNCH_AGENT" != none && "${LAUNCH_CLIENT:-cli}" == cli ]]; }
+
+# prompt_claude_options -- sets LAUNCH_CMD (array), LAUNCH_MODEL_LABEL. Defaults: opusplan, medium.
+# Without a terminal (or with --yes) the defaults are used and nothing is asked.
+prompt_claude_options() {
+    local bypass=true model_val=opusplan effort_val=medium ch
+    LAUNCH_CMD=(claude); LAUNCH_MODEL_LABEL=claude
+    if _interactive; then
+        echo ""
+        log "Configure Claude Code launch:"
+        read_choice ch "  Bypass permission prompts? [Y/n]: " y yYnN || return
+        [[ "${ch,,}" != n ]] || bypass=false
+        echo ""
+        log "  Model:"
+        log "    1) haiku        - fast, lightweight tasks"
+        log "    2) sonnet       - standard daily coding"
+        log "    3) sonnet[1m]   - sonnet with 1M context window"
+        log "    4) opus         - complex architectural tasks"
+        log "    5) opusplan     - opus for planning, sonnet for execution  [default]"
+        log "    6) fable        - deep reasoning, long autonomous sessions"
+        log "    7) fable[1m]    - fable with 1M context window"
+        log "    8) best         - latest fable or opus (plan-dependent)"
+        read_choice ch "  Choose model [1-8, default 5]: " 5 12345678 || return
+        case "$ch" in
+            1) model_val=haiku ;; 2) model_val=sonnet ;; 3) model_val="sonnet[1m]" ;; 4) model_val=opus ;;
+            5) model_val=opusplan ;; 6) model_val=fable ;; 7) model_val="fable[1m]" ;; 8) model_val=best ;;
+        esac
+        echo ""
+        log "  Effort:  1) low  2) medium [default]  3) high  4) max"
+        read_choice ch "  Choose effort [1-4, default 2]: " 2 1234 || return
+        case "$ch" in 1) effort_val=low ;; 2) effort_val=medium ;; 3) effort_val=high ;; 4) effort_val=max ;; esac
+    fi
+    [[ "$bypass" == false ]] || LAUNCH_CMD+=(--dangerously-skip-permissions)
+    LAUNCH_CMD+=(--model "$model_val" --effort "$effort_val")
+    LAUNCH_MODEL_LABEL="$model_val/$effort_val"
+}
+
+# unique_session_name NAME -- NAME, or NAME-2, NAME-3 ... when a tmux or screen session already has it.
+unique_session_name() {
+    local base="$1" n=1 name="$1"
+    while { command -v tmux >/dev/null 2>&1 && tmux has-session -t "=$name" 2>/dev/null; } \
+        || { command -v screen >/dev/null 2>&1 && screen -ls 2>/dev/null | grep -qE "[0-9]+\.${name}[[:space:]]"; }; do
+        n=$((n+1)); name="$base-$n"
+        (( n < 99 )) || break
     done
-    agents+=(none)
-    for (( i=0; i<${#agents[@]}; i++ )); do
-        menu+=" $((i+1))) ${agents[$i]^}"; keys+="$((i+1))"
-    done
-    read_choice agent_choice "Agent to start in $PROJECT_NAME ($TEMPLATE_NAME template):$menu [1]: " 1 "$keys" || return
-    LAUNCH_AGENT="${agents[$((agent_choice-1))]}"
+    printf '%s\n' "$name"
+}
+
+# default_mux -- tmux when installed, else screen, else bash.
+default_mux() {
+    if command -v tmux >/dev/null 2>&1; then echo tmux
+    elif command -v screen >/dev/null 2>&1; then echo screen
+    else echo bash
+    fi
+}
+
+# prompt_mux -- sets MUX (tmux|screen|bash) unless --mux gave it. Enter picks tmux.
+# The launch line names the model, so it must come after prompt_claude_options.
+prompt_mux() {
+    agent_launches || return 0
+    [[ "${MUX:-ask}" == ask ]] || return 0
+    local what="$LAUNCH_AGENT"
+    [[ "$LAUNCH_AGENT" == claude ]] && what="$LAUNCH_MODEL_LABEL"
+    if ! _interactive; then MUX="$(default_mux)"; return 0; fi
+    local ch
+    printf '\nWhere to run it (session title: %s):\n  1) launch %s in tmux%s\n  2) launch %s in screen%s\n  3) launch %s in bash (this terminal)\n' \
+        "$PROJECT_NAME" "$what" "$(command -v tmux >/dev/null 2>&1 || echo ' (not installed)')" \
+        "$what" "$(command -v screen >/dev/null 2>&1 || echo ' (not installed)')" "$what" >&2
+    read_choice ch "Choose [1]: " 1 123 || return
+    case "$ch" in 1) MUX=tmux ;; 2) MUX=screen ;; 3) MUX=bash ;; esac
 }
 
 # prompt_template_select [DEFAULT]  DEFAULT: the template to offer first (from the name prefix).
@@ -949,7 +1134,11 @@ phase6_structure() {
     fi
 
     # connect.ps1 and connect.sh name the host, so they are git-ignored and not in CREATED_FILES.
-    connect_write "$PROJECT_DIR" "$(install_agent)" || warn "connect scripts were not written. Run: mkproj connect $PROJECT_DIR"
+    if [[ "${LAUNCH_CLIENT:-cli}" == cli ]]; then
+        connect_write "$PROJECT_DIR" "$(install_agent)" || warn "connect scripts were not written. Run: mkproj connect $PROJECT_DIR"
+    else
+        log "  connect scripts skipped (desktop app: open the folder directly)"
+    fi
 
     log "  responses/ ready (private, git-ignored)"
 }
@@ -1121,79 +1310,59 @@ phase9_verify() {
 
 launch_agent() {
     if [[ "$LAUNCH_AGENT" == none || "$TEST_MODE" == true ]]; then return 0; fi
-    if [[ "$LAUNCH_AGENT" == codex ]]; then
-        cd -- "$PROJECT_DIR"
-        exec codex
+    if [[ "${LAUNCH_CLIENT:-cli}" == desktop ]]; then print_desktop_handoff; return 0; fi
+    if [[ -z "${LAUNCH_CMD[*]:-}" ]]; then LAUNCH_CMD=("$LAUNCH_AGENT"); fi
+    cd -- "$PROJECT_DIR"
+    echo ""
+    log "Launching: ${LAUNCH_CMD[*]}"
+    echo ""
+    run_in_mux "${LAUNCH_CMD[@]}"
+}
+
+# print_desktop_handoff -- a desktop app is not started. Show the folder to open as the working folder.
+print_desktop_handoff() {
+    local app="${LAUNCH_AGENT^} Desktop" clip=""
+    echo ""
+    log "Open this folder as the working folder in $app:"
+    printf '\n    %s\n\n' "$PROJECT_DIR"
+    if command -v wl-copy >/dev/null 2>&1; then clip=wl-copy
+    elif command -v xclip >/dev/null 2>&1; then clip="xclip -selection clipboard"
+    elif command -v clip.exe >/dev/null 2>&1; then clip=clip.exe; fi
+    if [[ -n "$clip" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && printf '%s' "$PROJECT_DIR" | $clip 2>/dev/null; then
+        log "The path is on your clipboard."
     fi
-    # ── Claude Code launch options ────────────────────────────────────────────
-    echo ""
-    log "Configure Claude Code launch:"
-    echo ""
+    if [[ -n "${SSH_CONNECTION:-}" ]]; then
+        warn "You are connected over SSH. A desktop app runs on your own computer and cannot open this folder from here. Mount it (sshfs) or clone it: git clone $(hostname):$PROJECT_DIR"
+    fi
+}
 
-    # Bypass permission prompts?
-    local bypass_ans
-    read_choice bypass_ans "  Bypass permission prompts? [Y/n]: " y yYnN
-    local bypass=false
-    [[ "${bypass_ans,,}" != "n" ]] && bypass=true
-
-    # Model selection
-    echo ""
-    log "  Model:"
-    log "    1) haiku        — fast, lightweight tasks"
-    log "    2) sonnet       — standard daily coding  [default]"
-    log "    3) sonnet[1m]   — sonnet with 1M context window"
-    log "    4) opus         — complex architectural tasks"
-    log "    5) opusplan     — opus for planning, sonnet for execution"
-    log "    6) fable        — deep reasoning, long autonomous sessions"
-    log "    7) fable[1m]    — fable with 1M context window"
-    log "    8) best         — latest fable or opus (plan-dependent)"
-    echo ""
-    local model_choice
-    read_choice model_choice "  Choose model [1-8, default 2]: " 2 12345678
-    local model_val
-    case "${model_choice:-2}" in
-        1) model_val="haiku" ;;
-        2) model_val="sonnet" ;;
-        3) model_val="sonnet[1m]" ;;
-        4) model_val="opus" ;;
-        5) model_val="opusplan" ;;
-        6) model_val="fable" ;;
-        7) model_val="fable[1m]" ;;
-        8) model_val="best" ;;
-        *) err "Invalid validated model choice."; return 1 ;;
+# run_in_mux CMD... -- run CMD in the project folder inside tmux, screen, or this shell (MUX).
+# The session title is the project name (or NAME-2 when that title is taken). When the command
+# ends, an interactive shell stays open in the project folder.
+run_in_mux() {
+    local mux="${MUX:-ask}" name inner
+    [[ "$mux" != ask ]] || mux="$(default_mux)"
+    if [[ "$mux" != bash && ! -t 0 ]]; then
+        warn "No terminal for $mux; running in bash."; mux=bash
+    fi
+    if [[ "$mux" == tmux ]] && ! command -v tmux >/dev/null 2>&1; then warn "tmux is not installed; running in bash."; mux=bash; fi
+    if [[ "$mux" == screen ]] && ! command -v screen >/dev/null 2>&1; then warn "screen is not installed; running in bash."; mux=bash; fi
+    if [[ "$mux" == screen && -n "${STY:-}" ]]; then warn "Already inside screen; running in this session."; mux=bash; fi
+    name="$(unique_session_name "$PROJECT_NAME")"
+    [[ "$name" == "$PROJECT_NAME" ]] || warn "A session named $PROJECT_NAME exists; this one is $name."
+    printf -v inner '%q ' "$@"
+    inner+="; exec bash"
+    case "$mux" in
+        tmux)
+            if [[ -n "${TMUX:-}" ]]; then
+                tmux new-session -d -s "$name" -c "$PROJECT_DIR" "$inner"
+                log "Started tmux session $name. Switching to it."
+                exec tmux switch-client -t "=$name"
+            fi
+            exec tmux new-session -s "$name" -c "$PROJECT_DIR" "$inner" ;;
+        screen) exec screen -S "$name" bash -c "$inner" ;;
+        *)      exec "$@" ;;
     esac
-
-    # Effort selection
-    echo ""
-    log "  Effort:"
-    log "    1) low"
-    log "    2) medium   [default]"
-    log "    3) high"
-    log "    4) max"
-    echo ""
-    local effort_choice
-    read_choice effort_choice "  Choose effort [1-4, default 2]: " 2 1234
-    local effort_val
-    case "${effort_choice:-2}" in
-        1) effort_val="low" ;;
-        2) effort_val="medium" ;;
-        3) effort_val="high" ;;
-        4) effort_val="max" ;;
-        *) err "Invalid validated effort choice."; return 1 ;;
-    esac
-
-    # Build command array (array avoids glob expansion on brackets in model names)
-    local cmd_args=("claude")
-    [[ "$bypass" == "true" ]] && cmd_args+=("--dangerously-skip-permissions")
-    cmd_args+=("--model" "$model_val")
-    cmd_args+=("--effort" "$effort_val")
-
-    echo ""
-    log "Launching: ${cmd_args[*]}"
-    echo ""
-
-    cd "$PROJECT_DIR"
-    exec "${cmd_args[@]}"
 }
 
 # ─── Test validation ──────────────────────────────────────────────────────────
@@ -1767,6 +1936,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         audit)           run_audit_mode || exit $? ;;
         protect|unprotect) run_protect_mode ;;
         connect)         run_connect_mode || exit $? ;;
+        delete)          run_delete_mode || exit $? ;;
         *)               main ;;
     esac
 fi

@@ -29,13 +29,13 @@ rm -rf ~/Projects/myproject
 mkproj myproject
 ```
 
-## 4. Screen session name conflict
+## 4. Session name conflict
 
-If a session named `myproject` already exists, screen creates a new one with a suffix (`myproject.1234`). You can list sessions and reattach:
+If a tmux or screen session named `myproject` already exists, mkproj names the new one `myproject-2`. You can list sessions and reattach:
 
 ```bash
-screen -ls
-screen -r myproject
+tmux ls; tmux attach -t myproject
+screen -ls; screen -r myproject
 ```
 
 ## 5. Global settings.json missing `.hooks` key

@@ -15,7 +15,7 @@ Running `mkproj myproject` produces:
 - Claude skills installed in `.claude/skills/` and ready to invoke as `/audit` and `/scan`
 - Standard project scaffolding: `docs/`, `tasks/`, `responses/`, `run.sh`, `test.sh`
 - A `CLAUDE.md` with standing instructions Claude reads at the start of every session
-- A named `screen` session so the terminal survives SSH disconnects
+- A named `tmux` or `screen` session (your choice, tmux by default) so the terminal survives SSH disconnects
 
 ## 3. Non-obvious capabilities
 
@@ -31,7 +31,7 @@ These behaviors go beyond "copy some files":
 
 **Staged-only auto-commit.** The Stop hook only commits files that were explicitly staged by Claude during the session. It does not sweep up unrelated untracked or modified files, so your working tree is never touched by an automatic commit.
 
-**Screen session management.** Bootstrap launches the agent inside a named `screen` session. If the SSH connection drops, the session persists. Claude Code resumes where it left off.
+**Session management.** Bootstrap asks where to run the agent (tmux, screen or bash) and names the session after the project. If the SSH connection drops, the session persists. Claude Code resumes where it left off.
 
 **Locked concurrent access.** Bootstrap obtains flock-based locks on the project directory and the bare repository destination before making any changes. Two concurrent `mkproj` runs on the same target cannot corrupt each other.
 
