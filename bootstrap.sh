@@ -1151,6 +1151,9 @@ phase6_structure() {
         log "  connect scripts skipped (desktop app: open the folder directly)"
     fi
 
+    # Made here, not from a template .gitkeep: responses/ is git-ignored, so a built template's
+    # .gitkeep never reaches a clone, and the project would have no responses/.
+    mkdir -p "$PROJECT_DIR/responses/internal"
     log "  responses/ ready (private, git-ignored)"
 }
 

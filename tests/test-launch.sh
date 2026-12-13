@@ -125,6 +125,11 @@ ok '[[ ! -e "$W/run.sh" && ! -e "$W/src" && ! -e "$W/config" && ! -e "$W/docs/ap
 ok 'grep -qxF "/t[A-Z]*" "$W/.gitignore" && ! grep -rq "{{" "$W/README.md" "$W/CLAUDE.md" "$W/skill" "$W/docs"' "skill template: drop-file ignore line, no leftover placeholders"
 ok '( cd "$W" && bash test.sh ) >"$E2E/skilltest.out" 2>&1' "skill project test.sh passes (see $E2E/skilltest.out)"
 ok 'grep -q "skill/  tests/" "$E2E/out.cc-foo" && grep -q "install.sh  test.sh" "$E2E/out.cc-foo" && ! grep -q "run.sh" "$E2E/out.cc-foo"' "review screen follows the skill template"
+# A clone has only tracked files. Its self-test must pass too (3.8.0 built templates had no responses/).
+CLEAN="$TMP/clean"; mkdir -p "$CLEAN"
+( cd "$ROOT" && git ls-files -z | xargs -0 cp --parents -t "$CLEAN" )
+( cd "$TMP" && TMPDIR="$TMP" bash "$CLEAN/bootstrap.sh" --test --template skill </dev/null ) >"$TMP/clean.out" 2>&1
+ok '! grep -q "FAIL" "$TMP/clean.out"' "self-test of the skill template from tracked files only (see $TMP/clean.out)"
 e2e cl-one --agent=claude --mux=bash
 ok '[[ "$(cat "$E2E/agent.log")" == "--dangerously-skip-permissions --model opusplan --effort medium" ]]' "claude defaults: $(cat "$E2E/agent.log" 2>/dev/null)"
 

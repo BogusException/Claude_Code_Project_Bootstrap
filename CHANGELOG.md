@@ -8,6 +8,7 @@
 - `{{SKILL_NAME}}` placeholder in template files.
 
 ### Fixed
+- A project made from a built template (codex, powershell, python, skill) in a fresh clone had no `responses/`, and the self-test failed, because the template `.gitkeep` is git-ignored. Bootstrap now creates `responses/internal/` itself.
 - New projects git-ignore `/t[A-Z]*` (tNEXT-SESSION.md and other machine-instruction files). The self-test checks for the line.
 
 ## [3.8.0] - 2026-12-12 -- CRC32(bootstrap.sh) `65139c8a`
