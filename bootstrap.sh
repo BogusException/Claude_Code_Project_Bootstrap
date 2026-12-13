@@ -1445,7 +1445,6 @@ phase9_test_validate() {
 
     # tasks stubs
     check "tasks/todo.md"           "$PROJECT_DIR/tasks/todo.md"
-    check "tasks/skills-manifest.md" "$PROJECT_DIR/tasks/skills-manifest.md"
 
     # Local repo has scaffold commit
     if git -C "$PROJECT_DIR" log --oneline 2>/dev/null | grep -q "Initial project scaffold"; then

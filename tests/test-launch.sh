@@ -118,6 +118,8 @@ ok '[[ -f "$W/CLAUDE.md" && ! -e "$W/AGENTS.md" && ! -e "$W/connect.sh" && ! -e 
 ok 'grep -q "Open this folder as the working folder in Claude Desktop" "$E2E/out.cl-desk"' "desktop prints the folder"
 e2e py-one --template python --agent=none
 ok '[[ -f "$E2E/work/py-one/pyproject.toml" ]] && grep -q "name = \"py-one\"" "$E2E/work/py-one/pyproject.toml"' "python template renders pyproject.toml"
+ok '( cd "$E2E/work/py-one" && bash test.sh ) >"$E2E/pytest.out" 2>&1' "a new project's test.sh passes before any test exists (see $E2E/pytest.out)"
+ok '[[ ! -e "$E2E/work/py-one/tasks/skills-manifest.md" ]]' "no skills-manifest.md stub (the import hook creates it)"
 e2e cc-foo --template skill --agent=none
 W="$E2E/work/cc-foo"
 ok '[[ -x "$W/install.sh" && -x "$W/test.sh" && "$(sed -n 2p "$W/skill/SKILL.md")" == "name: foo" ]]' "skill template: skill/SKILL.md named foo, install.sh"

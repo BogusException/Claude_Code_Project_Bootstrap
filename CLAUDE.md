@@ -98,7 +98,7 @@ templates/            ← files copied verbatim (or with {{PROJECT_NAME}} substi
     hooks/              ← all .claude/hooks/ scripts (11 total); maintained here, no external dependencies
     rules/              ← all .claude/rules/ markdown files (4 total); maintained here
     docs/               ← 8 stub doc files for new projects
-    tasks/              ← todo.md, skills-manifest.md stubs
+    tasks/              ← todo.md stub (auto-import-skill.sh creates skills-manifest.md on first import)
     CLAUDE.md           ← the CLAUDE.md that new projects receive
     .gitignore / .gitattributes / .env.example / run.sh / test.sh / requirements.txt / README.md
 overlays/<name>/      ← per-template additions (powershell: program.ps1, Pester tests; codex: .agent; python: pyproject.toml; skill: skill/SKILL.md, install.sh), *.append files, .remove, .prefix, .agent
