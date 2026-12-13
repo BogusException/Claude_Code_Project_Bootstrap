@@ -66,6 +66,9 @@ desktop.ini
 # mkproj project identity (per-project, not for version control)
 .mkproj
 
+# Machine-instruction and next-session drop files (tNEXT-SESSION.md, tUPDATE-*.md)
+/t[A-Z]*
+
 # Private keys and credential containers
 *.pem
 *.key

@@ -1510,6 +1510,12 @@ phase9_test_validate() {
         err "  FAIL  .mkproj missing from .gitignore"
         pass=false
     fi
+    if grep -qxF '/t[A-Z]*' "$PROJECT_DIR/.gitignore"; then
+        log "  PASS  /t[A-Z]* in .gitignore"
+    else
+        err "  FAIL  /t[A-Z]* missing from .gitignore"
+        pass=false
+    fi
 
     local tname_recorded; tname_recorded="$(jq -r '.template_name // empty' "$PROJECT_DIR/.mkproj" 2>/dev/null || true)"
     if [[ "$tname_recorded" == "$TEMPLATE_NAME" ]]; then

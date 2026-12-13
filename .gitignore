@@ -72,3 +72,6 @@ desktop.ini
 reference/
 
 # Session handoff files live in responses/internal/ (covered by responses/ rule above)
+
+# Machine-instruction and next-session drop files (tNEXT-SESSION.md, tUPDATE-*.md)
+/t[A-Z]*
