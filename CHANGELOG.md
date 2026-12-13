@@ -1,11 +1,15 @@
 # Changelog
 
-## [Unreleased]
+## [3.9.0] - 2026-12-13
 
 ### Added
 - `skill` template for projects that ship one Claude Code skill: `mkproj --template skill cc-NAME`. It has `skill/SKILL.md` (front-matter `name:` is NAME without the cc- prefix), an `install.sh` that copies `skill/` to `~/.claude/skills/NAME/` (reports identical files, backs up a changed installed copy, never deletes), a `test.sh`, and `tests/test_install.sh`. It has no `run.sh`, `src/`, `config/`, `docs/api-keys.md`, `docs/adding-agents.md` or `docs/customizing.md`.
 - Overlay rule `.remove`: list base paths for `build-templates.sh` to drop from a built template.
 - `{{SKILL_NAME}}` placeholder in template files.
+
+### Changed
+- `test.sh` in new projects runs `tests/test_*.sh`, then pytest when `tests/test_*.py` exist. The old one ran `tools/startup_tests.py`, which no template ships, so it failed in every new project.
+- New projects no longer get a `tasks/skills-manifest.md` stub. `auto-import-skill.sh` creates it on the first skill import.
 
 ### Fixed
 - A project made from a built template (codex, powershell, python, skill) in a fresh clone had no `responses/`, and the self-test failed, because the template `.gitkeep` is git-ignored. Bootstrap now creates `responses/internal/` itself.

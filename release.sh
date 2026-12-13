@@ -73,7 +73,7 @@ sed -i "s|## \[$VERSION\] - \(.*\)$|## [$VERSION] - \1 -- CRC32(bootstrap.sh) \`
 echo "CRC stamped: $CRC"
 
 # Commit
-git add CHANGELOG.md tasks/todo.md bootstrap.sh lib/ templates/ overlays/ docs/ RELEASING.md release.sh public-files.txt scripts/ 2>/dev/null || true
+git add CHANGELOG.md tasks/todo.md bootstrap.sh lib/ templates/ overlays/ docs/ tests/ README.md CLAUDE.md RELEASING.md release.sh public-files.txt scripts/ 2>/dev/null || true
 git diff --cached --quiet && { echo "Nothing staged to commit."; } || \
     git commit -m "Release $TAG"
 

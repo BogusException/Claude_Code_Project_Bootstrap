@@ -9,7 +9,7 @@ TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
 SKILL_NAME=""       # derived from PROJECT_NAME (cc-/cx- prefix dropped, underscores -> hyphens)
-MKPROJ_VERSION="3.8.0"
+MKPROJ_VERSION="3.9.0"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
