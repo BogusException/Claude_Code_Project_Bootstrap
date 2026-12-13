@@ -15,7 +15,7 @@ parse_args --agent=codex myproj >/dev/null 2>&1
 ok '[[ "$LAUNCH_AGENT" == codex && "$LAUNCH_CLIENT" == cli ]]' "codex parse"
 
 # templates
-ok '[[ "$(list_templates | tr "\n" " ")" == "claude-code codex powershell python " ]]' "template list order"
+ok '[[ "$(list_templates | tr "\n" " ")" == "claude-code codex powershell python skill " ]]' "template list order"
 ok '[[ "$(template_default_agent codex)" == codex && "$(template_default_agent python)" == claude && "$(template_default_agent claude-code)" == claude ]]' "template default agent"
 ok '[[ ! -e "$TEMPLATES_DIR/codex/project/CLAUDE.md.x" && -f "$TEMPLATES_DIR/codex/project/AGENTS.md" && -f "$TEMPLATES_DIR/python/project/pyproject.toml" ]]' "template files"
 ok 'grep -q "^name = \"{{PROJECT_NAME}}\"" "$TEMPLATES_DIR/python/project/pyproject.toml"' "python placeholder"
@@ -118,6 +118,13 @@ ok '[[ -f "$W/CLAUDE.md" && ! -e "$W/AGENTS.md" && ! -e "$W/connect.sh" && ! -e 
 ok 'grep -q "Open this folder as the working folder in Claude Desktop" "$E2E/out.cl-desk"' "desktop prints the folder"
 e2e py-one --template python --agent=none
 ok '[[ -f "$E2E/work/py-one/pyproject.toml" ]] && grep -q "name = \"py-one\"" "$E2E/work/py-one/pyproject.toml"' "python template renders pyproject.toml"
+e2e cc-foo --template skill --agent=none
+W="$E2E/work/cc-foo"
+ok '[[ -x "$W/install.sh" && -x "$W/test.sh" && "$(sed -n 2p "$W/skill/SKILL.md")" == "name: foo" ]]' "skill template: skill/SKILL.md named foo, install.sh"
+ok '[[ ! -e "$W/run.sh" && ! -e "$W/src" && ! -e "$W/config" && ! -e "$W/docs/api-keys.md" && ! -e "$W/docs/adding-agents.md" && ! -e "$W/docs/customizing.md" ]]' "skill template: no run.sh, src/, config/ or unused docs"
+ok 'grep -qxF "/t[A-Z]*" "$W/.gitignore" && ! grep -rq "{{" "$W/README.md" "$W/CLAUDE.md" "$W/skill" "$W/docs"' "skill template: drop-file ignore line, no leftover placeholders"
+ok '( cd "$W" && bash test.sh ) >"$E2E/skilltest.out" 2>&1' "skill project test.sh passes (see $E2E/skilltest.out)"
+ok 'grep -q "skill/  tests/" "$E2E/out.cc-foo" && grep -q "install.sh  test.sh" "$E2E/out.cc-foo" && ! grep -q "run.sh" "$E2E/out.cc-foo"' "review screen follows the skill template"
 e2e cl-one --agent=claude --mux=bash
 ok '[[ "$(cat "$E2E/agent.log")" == "--dangerously-skip-permissions --model opusplan --effort medium" ]]' "claude defaults: $(cat "$E2E/agent.log" 2>/dev/null)"
 

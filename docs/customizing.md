@@ -92,10 +92,14 @@ hook, rule or doc change in `claude-code` reaches it too:
 2. Add new files, or files that replace the `claude-code` version, at the same path.
 3. To add text to the end of a `claude-code` file, name the file `FILE.append`
    (for example `project/CLAUDE.md.append`, `project/.gitignore.append`).
-4. Optional: put a folder prefix in `overlays/<name>/.prefix` (one line, like `ps-`).
+4. To drop a `claude-code` file or folder, list its path in `overlays/<name>/.remove`, one per
+   line (for example `project/run.sh`). The build stops if a listed path does not exist.
+   The `skill` template uses this to drop `run.sh`, `src/`, `config/` and three docs. A template
+   without `project/src/` gets no Python package and no `src/` self-test check.
+5. Optional: put a folder prefix in `overlays/<name>/.prefix` (one line, like `ps-`).
    A project name with that prefix then picks the template, and `mkproj audit` expects it.
-5. Run `bash scripts/build-templates.sh`. It writes `templates/<name>/`. Commit both folders.
-6. Run `bash bootstrap.sh --test --template <name>` and `bash scripts/record-default-crcs.sh`.
+6. Run `bash scripts/build-templates.sh`. It writes `templates/<name>/`. Commit both folders.
+7. Run `bash bootstrap.sh --test --template <name>` and `bash scripts/record-default-crcs.sh`.
 
 Never edit `templates/<name>/` of a built template by hand: the next build replaces it.
 After any change in `templates/claude-code/` or `overlays/`, run the build again.

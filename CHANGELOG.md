@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `skill` template for projects that ship one Claude Code skill: `mkproj --template skill cc-NAME`. It has `skill/SKILL.md` (front-matter `name:` is NAME without the cc- prefix), an `install.sh` that copies `skill/` to `~/.claude/skills/NAME/` (reports identical files, backs up a changed installed copy, never deletes), a `test.sh`, and `tests/test_install.sh`. It has no `run.sh`, `src/`, `config/`, `docs/api-keys.md`, `docs/adding-agents.md` or `docs/customizing.md`.
+- Overlay rule `.remove`: list base paths for `build-templates.sh` to drop from a built template.
+- `{{SKILL_NAME}}` placeholder in template files.
+
+### Fixed
+- New projects git-ignore `/t[A-Z]*` (tNEXT-SESSION.md and other machine-instruction files). The self-test checks for the line.
+
 ## [3.8.0] - 2026-12-12 -- CRC32(bootstrap.sh) `65139c8a`
 
 ### Added

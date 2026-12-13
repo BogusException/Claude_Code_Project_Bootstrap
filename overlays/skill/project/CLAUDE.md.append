@@ -1,0 +1,10 @@
+
+## Skill project
+
+This project ships one Claude Code skill, `/{{SKILL_NAME}}`.
+
+- `skill/SKILL.md` is the skill. Its front-matter `name:` sets the install folder `~/.claude/skills/<name>/`. Keep the `description:` line specific: Claude reads only that line to decide when to load the skill.
+- Every file in `skill/` is installed. Put helper scripts there, and nothing else.
+- `install.sh` copies `skill/` into `~/.claude/skills/<name>/`. It reports identical files, backs up a changed installed file to `~/.claude/backups/`, and never deletes. Do not edit the installed copy: edit `skill/`, then run `bash install.sh`.
+- `bash test.sh` runs `tests/test_*.sh` and, when there are any, `tests/test_*.py`. Add a test for each script in `skill/`.
+- There is no `run.sh` and no `src/` package. Do not add them back.

@@ -15,6 +15,9 @@
 # never AGENTS.md.
 #
 # Overlay rules (paths below overlays/<name>/ mirror templates/<name>/):
+#   .remove       one base path per line (project/run.sh); each is deleted before the overlay is
+#                 applied. Blank lines and # comments are skipped. A path that does not exist
+#                 stops the build, so a renamed base file cannot slip back into the template.
 #   FILE.append   added to the end of the base FILE (the base file must exist)
 #   any other     added, or replaces the base file
 set -euo pipefail
@@ -57,8 +60,17 @@ build_one() {
     local overlay="$1" out="$2" src rel target
     rm -rf -- "$out"
     cp -a -- "$BASE" "$out"
+    if [[ -f "$overlay/.remove" ]]; then
+        while IFS= read -r rel || [[ -n "$rel" ]]; do
+            [[ -z "$rel" || "$rel" == \#* ]] && continue
+            [[ "$rel" != /* && "$rel" != *..* ]] || die "$(basename -- "$overlay")/.remove: path must be relative, without '..': $rel"
+            [[ -e "$out/$rel" ]] || die "$(basename -- "$overlay")/.remove: $rel does not exist in templates/claude-code"
+            rm -rf -- "${out:?}/$rel"
+        done < "$overlay/.remove"
+    fi
     while IFS= read -r -d '' src; do
         rel="${src#"$overlay"/}"
+        [[ "$rel" == .remove ]] && continue
         if [[ "$rel" == *.append ]]; then
             target="$out/${rel%.append}"
             [[ -f "$target" ]] || die "${rel}: base file ${rel%.append} does not exist in templates/claude-code"

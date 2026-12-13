@@ -1,0 +1,7 @@
+# Base-template paths a skill project does not use. build-templates.sh deletes each one.
+project/run.sh
+project/config
+project/src
+project/docs/adding-agents.md
+project/docs/api-keys.md
+project/docs/customizing.md

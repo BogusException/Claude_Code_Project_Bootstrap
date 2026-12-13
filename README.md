@@ -82,7 +82,7 @@ No underscores (`my_tool` -> `my-tool`), no trailing or consecutive hyphens, no 
 keywords. Older folders with an underscore keep working. The Python package under `src/`
 uses underscores (`my-tool` -> `src/my_tool/`).
 
-Choose the template (claude-code, codex, powershell, python), the agent (Claude Code, Codex,
+Choose the template (claude-code, codex, powershell, python, skill), the agent (Claude Code, Codex,
 Claude Desktop, Codex Desktop, None) and where to run it (tmux, screen, bash) at the prompts.
 `mkproj delete NAME` removes a project and its traces. `mkproj` alone prints a short help.
 

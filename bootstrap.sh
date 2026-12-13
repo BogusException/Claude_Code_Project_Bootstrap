@@ -8,6 +8,7 @@ TEMPLATES_DIR="$BOOTSTRAP_DIR/templates"
 TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
+SKILL_NAME=""       # derived from PROJECT_NAME (cc-/cx- prefix dropped, underscores -> hyphens)
 MKPROJ_VERSION="3.8.0"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
@@ -581,6 +582,7 @@ initialize() {
             warn "Template $TEMPLATE_NAME projects use the $_prefix prefix. mkproj audit will propose $_prefix${PROJECT_NAME#c[cx]-}."
         fi
         MODULE_NAME="${PROJECT_NAME//-/_}"
+        SKILL_NAME="${PROJECT_NAME#c[cx]-}"; SKILL_NAME="${SKILL_NAME//_/-}"
     fi
 }
 
@@ -690,15 +692,19 @@ TXT
     log "  Template: $TEMPLATE_NAME"
     log "  Python  : .venv + requirements.txt stub"
     log "  Agent   : ${LAUNCH_AGENT}${LAUNCH_CLIENT:+ ($LAUNCH_CLIENT)}"
+    local scripts dirs=""
+    scripts="$(cd "$TEMPLATE_DIR/project" && printf '%s  ' *.sh)"
     case "$LAUNCH_AGENT" in
-        claude) log "  Files   : CLAUDE.md  README.md  .gitignore  .env.example  run.sh  test.sh  (no AGENTS.md)" ;;
-        codex)  log "  Files   : AGENTS.md  README.md  .gitignore  .env.example  run.sh  test.sh  (no CLAUDE.md, no .claude/)" ;;
-        *)      log "  Files   : CLAUDE.md  AGENTS.md  README.md  .gitignore  .env.example  run.sh  test.sh" ;;
+        claude) log "  Files   : CLAUDE.md  README.md  .gitignore  .env.example  ${scripts}(no AGENTS.md)" ;;
+        codex)  log "  Files   : AGENTS.md  README.md  .gitignore  .env.example  ${scripts}(no CLAUDE.md, no .claude/)" ;;
+        *)      log "  Files   : CLAUDE.md  AGENTS.md  README.md  .gitignore  .env.example  ${scripts%  }" ;;
     esac
     if [[ "$LAUNCH_AGENT" != codex ]]; then
         log "  Claude  : settings.json + $(find "$TEMPLATE_DIR/claude/hooks" -name '*.sh' 2>/dev/null | wc -l | tr -d ' ') hooks + $(find "$TEMPLATE_DIR/claude/rules" -name '*.md' 2>/dev/null | wc -l | tr -d ' ') rules (from templates/$TEMPLATE_NAME)"
     fi
-    log "  Dirs    : src/${PROJECT_NAME//-/_}/  tests/  docs/  tasks/  responses/"
+    [[ -d "$TEMPLATE_DIR/project/src" ]] && dirs="src/${PROJECT_NAME//-/_}/  "
+    [[ -d "$TEMPLATE_DIR/project/skill" ]] && dirs="skill/  "
+    log "  Dirs    : ${dirs}tests/  docs/  tasks/  responses/"
     log "  Global  : $CONFIGURE_GLOBAL (verified configuration backups before edits)"
     log "  Launch  : $(launch_summary)"
     echo ""
@@ -912,6 +918,7 @@ install_project_tree() {
         local rel="${src#$tree/}"
         local rel_dst="${rel//\{\{PROJECT_NAME\}\}/$PROJECT_NAME}"
         rel_dst="${rel_dst//\{\{MODULE_NAME\}\}/$MODULE_NAME}"
+        rel_dst="${rel_dst//\{\{SKILL_NAME\}\}/$SKILL_NAME}"
         if [[ "$(basename "$src")" == ".gitkeep" ]]; then
             mkdir -p "$PROJECT_DIR/$(dirname "$rel_dst")"
             continue
@@ -922,6 +929,7 @@ install_project_tree() {
         mkdir -p "$(dirname "$dst")"
         sed -e "s/{{PROJECT_NAME}}/$PROJECT_NAME/g" \
             -e "s/{{MODULE_NAME}}/$MODULE_NAME/g" \
+            -e "s/{{SKILL_NAME}}/$SKILL_NAME/g" \
             "$src" > "$dst"
         [[ "$src" == *.sh ]] && chmod +x "$dst"
         CREATED_FILES+=("$rel_dst")
@@ -1123,8 +1131,11 @@ phase6_structure() {
 
     install_project_tree
 
-    # src/<module>/ requires dynamic MODULE_NAME; create Python package after walker
-    if [[ ! -d "$PROJECT_DIR/src/$MODULE_NAME" ]]; then
+    # src/<module>/ requires dynamic MODULE_NAME; create Python package after walker.
+    # A template without project/src/ (skill) gets no package.
+    if [[ ! -d "$TEMPLATE_DIR/project/src" ]]; then
+        :
+    elif [[ ! -d "$PROJECT_DIR/src/$MODULE_NAME" ]]; then
         mkdir -p "$PROJECT_DIR/src/$MODULE_NAME"
         touch "$PROJECT_DIR/src/$MODULE_NAME/__init__.py"
         CREATED_FILES+=("src/$MODULE_NAME/__init__.py")
@@ -1392,14 +1403,18 @@ phase9_test_validate() {
     check "AGENTS.md"           "$PROJECT_DIR/AGENTS.md"
     check "README.md"           "$PROJECT_DIR/README.md"
     check "requirements.txt"    "$PROJECT_DIR/requirements.txt"
-    check "run.sh"              "$PROJECT_DIR/run.sh"
+    [[ -f "$TEMPLATE_DIR/project/run.sh" ]] && check "run.sh" "$PROJECT_DIR/run.sh"
     check "test.sh"             "$PROJECT_DIR/test.sh"
     check ".env.example"        "$PROJECT_DIR/.env.example"
     check "connect.ps1"         "$PROJECT_DIR/connect.ps1"
     check "connect.sh"          "$PROJECT_DIR/connect.sh"      x
 
     # Directories
-    check "src/${PROJECT_NAME//-/_}/"   "$PROJECT_DIR/src/${PROJECT_NAME//-/_}"  d
+    if [[ -d "$TEMPLATE_DIR/project/src" ]]; then
+        check "src/${PROJECT_NAME//-/_}/"   "$PROJECT_DIR/src/${PROJECT_NAME//-/_}"  d
+    else
+        if [[ ! -e "$PROJECT_DIR/src" ]]; then log "  PASS  no src/ (template has none)"; else err "  FAIL  src/ created, but templates/$TEMPLATE_NAME has none"; pass=false; fi
+    fi
     check "tests/"              "$PROJECT_DIR/tests"             d
     check "docs/"               "$PROJECT_DIR/docs"              d
     check "tasks/"              "$PROJECT_DIR/tasks"             d
