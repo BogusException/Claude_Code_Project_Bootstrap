@@ -299,6 +299,26 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(result.returncode,0)
         self.assertEqual(len(list((project/"responses").glob("*.txt"))),3)
 
+    def test_archive_query_is_the_typed_prompt_not_a_skill_body(self):
+        # Claude Code adds the body of an invoked skill to the transcript as a user message
+        # with isMeta set. The archive must keep the prompt the user typed in that turn.
+        project=self.base/"project";project.mkdir()
+        command(REAL_PYTHON,"-m","venv",project/".venv")
+        hook=ROOT/"templates/claude-code/claude/hooks/save-response.sh"
+        transcript=self.base/"transcript.jsonl"
+        rows=[
+            {"type":"user","message":{"role":"user","content":"1 yes. 2 yes."}},
+            {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Skill"}]}},
+            {"type":"user","isMeta":True,"sourceToolUseID":"toolu_1","message":{"role":"user","content":[
+                {"type":"text","text":"Base directory for this skill: /x/skills/demo\n\n# Demo skill body"}]}},
+            {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}},
+        ]
+        transcript.write_text("".join(json.dumps(row)+"\n" for row in rows))
+        command("bash",hook,env={"CLAUDE_PROJECT_DIR":str(project)},
+                data=json.dumps({"transcript_path":str(transcript),"last_assistant_message":"done"}))
+        saved=Path((project/"responses/.last-saved").read_text().strip()).read_text()
+        self.assertEqual(saved,"=== QUERY ===\n1 yes. 2 yes.\n\n=== RESPONSE ===\ndone\n")
+
     def test_doctor_is_read_only_and_reports_missing_venv(self):
         repo=fixture_repo(self.base/"project")
         shutil.copy(ROOT/"templates/claude-code/project/.gitignore",repo/".gitignore")

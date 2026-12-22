@@ -35,6 +35,9 @@ if transcript:
                 except json.JSONDecodeError: continue
                 msg=entry.get("message",{})
                 if msg.get("role")!="user": continue
+                # NOTE: Claude Code adds the body of an invoked skill as a user message with
+                # isMeta set. It is not what the user typed, so it is never the query.
+                if entry.get("isMeta"): continue
                 c=msg.get("content","")
                 if isinstance(c,str) and c.strip():
                     query=c.strip(); break
