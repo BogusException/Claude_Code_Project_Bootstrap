@@ -30,3 +30,14 @@
 - (example) Claude must not read or write files in `data/private/`.
 - (example) Claude must not call external APIs without explicit user instruction.
 - If none, write: No additional restrictions beyond defaults.
+
+## 5. Worktrees and ignored files
+
+An agent can work in a git worktree, which is a second checkout of this repo. A new worktree has only tracked files, so it has no `.env` and no `.venv`.
+
+- Location: Claude Code uses `.claude/worktrees/`, which git ignores here. Codex uses `$CODEX_HOME/worktrees` (default `~/.codex/worktrees`), outside this folder. `.worktrees/` is ignored for worktrees you make by hand.
+- `.worktreeinclude` lists the ignored files to copy into a new worktree. Claude Code and the Codex desktop app read it. For a Codex CLI worktree or `git worktree add`, copy the files yourself.
+- Rule: list only the secrets the project needs to run. Each line puts another copy on disk until the worktree is removed. If no agent needs `.env`, delete that line.
+- Never use `git add -f` on an ignored file to get it into a worktree.
+- Base: Claude Code starts a worktree from the default branch on the remote (`"worktree": {"baseRef": "fresh"}`). To start from your unpushed local commits, set `"baseRef": "head"` in `.claude/settings.json`.
+- Create `.venv` again in the worktree if you run the tests there.

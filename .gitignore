@@ -58,15 +58,29 @@ desktop.ini
 
 # Agent-local state and credentials
 .claude/settings.local.json
+.claude/agent-memory-local/
+CLAUDE.local.md
+AGENTS.override.md
 .codex/auth.json
+.codex/history.jsonl
 .codex/sessions/
 .codex/log/
+
+# Agent worktrees: full checkouts of this repo, not files of this one
+.claude/worktrees/
+.codex/worktrees/
+.worktrees/
 
 # Private keys and credential containers
 *.pem
 *.key
 *.p12
 *.pfx
+*.ppk
+id_rsa
+id_ecdsa
+id_ed25519
+.netrc
 
 # Local reference notes (private, never commit)
 reference/

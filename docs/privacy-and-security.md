@@ -53,6 +53,20 @@ an `ask` decision must exit 0 for the prompt to surface. Earlier versions
 of these hooks exited 2 for both `ask` and `deny`, which silently promoted
 every `ask` to a hard block. Fixed in v3.1.1.
 
+## Ignored paths and worktrees
+
+`lib/ignore.sh` holds the list of private and worktree paths that every project must ignore. `templates/claude-code/project/.gitignore` has the same lines for new projects. When you add a path, change both: the tests check them against one probe list.
+
+| Mode | What it does with `.gitignore` |
+|---|---|
+| new project | Installs the template file. If the folder already had one, adds the missing lines. |
+| `adopt` | Adds the missing lines. |
+| `scan`, `update`, `safe-update` | Add the missing lines, also when you edited the file. Skip a protected project, a project with uncommitted changes, and one with a live session. |
+
+The file is backed up to `backups/` first. A path that a broader line already covers is not added again. A line that matches a tracked file is reported and not added, because the Git guards would then refuse every commit of that file.
+
+Each project also gets `.worktreeinclude`, the list of ignored files to copy into a new worktree (`.env` and `.claude/private-identifiers.txt`). Claude Code and the Codex desktop app read it. The Codex docs exclude worktrees made on the command line.
+
 ## Sweeping a whole tree
 
 Run `mkproj scan --privacy [DIR]` to check every managed project under DIR for personal identifiers. The command reads `.claude/private-identifiers.txt` in each project and greps tracked files only, so untracked and ignored files are not checked. For each hit it prints `path:line  [redacted]` and never prints the matched text. Projects with no patterns file are skipped. The exit code is 0 when clean, 2 when any hit exists, and 1 on an error such as an invalid regex.

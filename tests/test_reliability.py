@@ -1189,6 +1189,123 @@ class AuditTests(unittest.TestCase):
 
 PWSH = shutil.which("pwsh")
 
+class IgnoreAndWorktreeTests(unittest.TestCase):
+    """Private and worktree paths are ignored in every template and every mode that writes a project."""
+
+    TEMPLATES = sorted(p.name for p in (ROOT/"templates").iterdir() if (p/"project").is_dir())
+    PRIVATE = [".claude/worktrees/x/a.py", ".worktrees/x/a.py", ".codex/worktrees/x/a.py",
+               ".claude/settings.local.json", ".claude/private-identifiers.txt",
+               ".claude/agent-memory-local/a.md", "CLAUDE.local.md", "AGENTS.override.md",
+               ".codex/auth.json", ".codex/history.jsonl", ".codex/sessions/a", ".codex/log/a",
+               ".env", ".env.local", "sub/.env", "secrets/a", "a.pem", "a.key", "a.p12", "a.pfx", "a.ppk",
+               "id_rsa", "id_ecdsa", "id_ed25519", ".netrc", "responses/a", "backups/a", ".mkproj",
+               "tNEXT-SESSION.md"]
+    PUBLIC = [".env.example", ".worktreeinclude", "id_rsa.pub", ".claude/settings.json", ".codex/config.toml",
+              ".claude/private-identifiers.txt.example", "tests/test_a.py", "README.md"]
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="mkproj-ignore-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+        self.env = {"MKPROJ_STATE_DIR": str(self.base/"state")}
+
+    def mkproj(self, *args, **kwargs):
+        return command("bash", ROOT/"bootstrap.sh", *args, env=self.env, **kwargs)
+
+    def ignored(self, path, probe):
+        return git(path, "check-ignore", "-q", "--no-index", "--", probe, ok=False).returncode == 0
+
+    def assert_covered(self, path):
+        self.assertEqual([p for p in self.PRIVATE if not self.ignored(path, p)], [])
+        self.assertEqual([p for p in self.PUBLIC if self.ignored(path, p)], [])
+
+    def managed(self, name, gitignore, extra=None):
+        path = fixture_repo(self.base/"fleet"/name)
+        (path/"CLAUDE.md").write_text("# mine\n")
+        (path/".gitignore").write_text(gitignore)
+        for rel, text in (extra or {}).items():
+            (path/rel).parent.mkdir(parents=True, exist_ok=True)
+            (path/rel).write_text(text)
+        git(path, "add", "-Af"); git(path, "commit", "-qm", "work")
+        command("bash", "-c", 'source "$1/bootstrap.sh"; TEMPLATE_DIR="$1/templates/claude-code"; '
+                'registry_create "$2" "$MKPROJ_VERSION" "[]" claude', "t", ROOT, path)
+        return path
+
+    def test_every_template_covers_private_and_worktree_paths(self):
+        self.assertIn("codex", self.TEMPLATES)
+        for name in self.TEMPLATES:
+            with self.subTest(template=name):
+                path = fixture_repo(self.base/name)
+                shutil.copy(ROOT/"templates"/name/"project/.gitignore", path)
+                self.assert_covered(path)
+
+    def test_every_template_ships_a_narrow_worktreeinclude(self):
+        for name in self.TEMPLATES:
+            with self.subTest(template=name):
+                text = (ROOT/"templates"/name/"project/.worktreeinclude").read_text()
+                active = [line for line in text.splitlines() if line and not line.startswith("#")]
+                self.assertEqual(active, [".env", ".claude/private-identifiers.txt"])
+
+    def test_new_project_gets_both_files_for_every_agent(self):
+        for agent in ("claude", "codex", "none"):
+            with self.subTest(agent=agent):
+                path = self.base/agent; path.mkdir()
+                command("bash", "-c", 'source "$1/bootstrap.sh"; TEMPLATE_DIR="$1/templates/codex"; PROJECT_DIR="$2"; '
+                        'PROJECT_NAME=demo MODULE_NAME=demo SKILL_NAME=demo LAUNCH_AGENT="$3"; install_project_tree',
+                        "t", ROOT, path, agent)
+                git(path, "init", "-q")
+                self.assertTrue((path/".worktreeinclude").is_file())
+                self.assert_covered(path)
+
+    def test_adopt_covers_every_path_and_keeps_existing_lines(self):
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                path = fixture_repo(self.base/f"old-{agent}")
+                (path/"CLAUDE.md").write_text("# mine\n")
+                (path/".gitignore").write_text("mine/")  # no newline at the end
+                self.mkproj("adopt", path, f"--agent={agent}")
+                self.assert_covered(path)
+                self.assertTrue((path/".gitignore").read_text().startswith("mine/\n"))
+                self.assertEqual([p.read_text() for p in (path/"backups").glob(".gitignore.*.bak")], ["mine/"])
+
+    def test_scan_adds_lines_once_to_an_edited_gitignore(self):
+        path = self.managed("edited", "mine/\n.claude/\n*.pem\n.mkproj\n")
+        self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
+        text = (path/".gitignore").read_text()
+        self.assertTrue(text.startswith("mine/\n.claude/\n*.pem\n.mkproj\n"))
+        self.assertTrue(self.ignored(path, ".worktrees/x/a.py"))
+        self.assertTrue(self.ignored(path, "tNEXT-SESSION.md"))
+        # Already covered by a broader line or the same line: not written again.
+        self.assertNotIn(".claude/worktrees/", text)
+        self.assertEqual(text.count("*.pem"), 1)
+        git(path, "add", "-A"); git(path, "commit", "-qm", "sync")
+        self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
+        self.assertEqual((path/".gitignore").read_text(), text)
+
+    def test_dirty_and_protected_projects_are_left_alone(self):
+        dirty = self.managed("dirty", "mine/\n.mkproj\n")
+        (dirty/"wip.txt").write_text("wip\n")
+        guarded = self.managed("guarded", "mine/\n.mkproj\n")
+        self.mkproj("protect", guarded)
+        result = self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
+        for path in (dirty, guarded):
+            self.assertEqual((path/".gitignore").read_text(), "mine/\n.mkproj\n", path)
+        self.assertIn("uncommitted changes", result.stdout + result.stderr)
+
+    def test_a_line_that_matches_a_tracked_file_is_reported_not_added(self):
+        path = self.managed("tracked", ".mkproj\n", {"certs/public.pem": "cert\n"})
+        result = self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
+        self.assertFalse(self.ignored(path, "certs/public.pem"))
+        self.assertTrue(self.ignored(path, "a.key"))
+        self.assertIn("certs/public.pem", result.stdout + result.stderr)
+
+    def test_lines_from_git_info_exclude_do_not_count(self):
+        path = self.managed("local", ".mkproj\n")
+        (path/".git/info/exclude").write_text(".worktrees/\n")
+        self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
+        self.assertIn(".worktrees/", (path/".gitignore").read_text().splitlines())
+
+
 def pwsh_has(module, minimum="0.0"):
     if not PWSH:
         return False

@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.10.0] - 2026-12-31
+
+### Added
+- Every template ignores `.claude/worktrees/`, `.codex/worktrees/` and `.worktrees/`, plus private files that were not covered: `CLAUDE.local.md`, `AGENTS.override.md`, `.claude/agent-memory-local/`, `.codex/history.jsonl`, `*.ppk`, `id_rsa`, `id_ecdsa`, `id_ed25519`, `.netrc`.
+- `.worktreeinclude` in every template: Claude Code and the Codex desktop app copy the listed ignored files (`.env`, `.claude/private-identifiers.txt`) into a new worktree. The next `scan` or `update` installs it in managed projects that do not have one.
+- `scan`, `update` and `safe-update` add missing private and worktree lines to a `.gitignore` the user edited, after a backup. They skip protected projects, uncommitted changes and live sessions. A line that matches a tracked file is reported and not added.
+
+### Fixed
+- `adopt` added 7 ignore lines and left `.env.local`, `secrets/`, `*.pem`, `*.key`, `.codex/auth.json` and `.claude/private-identifiers.txt` unprotected. It now adds the full list.
+- Setup in a folder that already had a `.gitignore` stopped at the verify step when a private path was missing from it. It now adds the missing lines.
+- `save-response.sh` saved the body of an invoked skill as the query. It now saves the typed prompt.
+
 ## [3.9.0] - 2026-12-13 -- CRC32(bootstrap.sh) `b7e69101`
 
 ### Added

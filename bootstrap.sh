@@ -9,7 +9,7 @@ TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
 SKILL_NAME=""       # derived from PROJECT_NAME (cc-/cx- prefix dropped, underscores -> hyphens)
-MKPROJ_VERSION="3.9.0"
+MKPROJ_VERSION="3.10.0"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -35,6 +35,7 @@ source "$BOOTSTRAP_DIR/lib/config.sh"
 source "$BOOTSTRAP_DIR/lib/runtime.sh"
 source "$BOOTSTRAP_DIR/lib/diagnose.sh"
 source "$BOOTSTRAP_DIR/lib/registry.sh"
+source "$BOOTSTRAP_DIR/lib/ignore.sh"
 source "$BOOTSTRAP_DIR/lib/update.sh"
 source "$BOOTSTRAP_DIR/lib/privacy.sh"
 source "$BOOTSTRAP_DIR/lib/reap.sh"
@@ -1130,6 +1131,8 @@ phase6_structure() {
     log "=== Phase 6: Project structure ==="
 
     install_project_tree
+    # A .gitignore that was already in the folder is kept, so add what it lacks.
+    ignore_ensure "$PROJECT_DIR"
 
     # src/<module>/ requires dynamic MODULE_NAME; create Python package after walker.
     # A template without project/src/ (skill) gets no package.
@@ -1527,6 +1530,15 @@ phase9_test_validate() {
         err "  FAIL  .mkproj missing from .gitignore"
         pass=false
     fi
+    local wt_path
+    for wt_path in .claude/worktrees/x/x .codex/worktrees/x/x .worktrees/x/x; do
+        if git -C "$PROJECT_DIR" check-ignore -q --no-index -- "$wt_path"; then
+            log "  PASS  ${wt_path%/x/x}/ ignored"
+        else
+            err "  FAIL  ${wt_path%/x/x}/ not ignored"
+            pass=false
+        fi
+    done
     if grep -qxF '/t[A-Z]*' "$PROJECT_DIR/.gitignore"; then
         log "  PASS  /t[A-Z]* in .gitignore"
     else

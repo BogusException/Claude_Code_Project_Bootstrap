@@ -312,6 +312,11 @@ update_project() {
         registry_stamp_from_disk "$project_dir"
     fi
 
+    # Read the gate before the loop below writes files: afterwards the tree is always dirty.
+    local ignore_gate=""
+    if ledger_is_protected "$project_dir"; then ignore_gate="protected"
+    else ignore_gate="$(audit_gate "$project_dir" || true)"; fi
+
     local all_template_files=()
     while IFS= read -r -d '' f; do
         local rel; rel="$(template_to_project_path "$f")"
@@ -338,6 +343,9 @@ update_project() {
             skip_deleted_directive|conflict_directive) (( directive_issues++ )) || true ;;
         esac
     done
+
+    if [[ -z "$ignore_gate" ]]; then ignore_ensure "$project_dir" || return 1
+    else warn "  .gitignore not checked: $ignore_gate"; fi
 
     registry_touch_updated "$project_dir"
 
@@ -631,14 +639,7 @@ adopt_project() {
     resolve_agent "$project_dir" || return 1
     registry_create "$project_dir" "$MKPROJ_VERSION" '["adopted"]' "$PROJECT_AGENT"
 
-    local gitignore="$project_dir/.gitignore"
-    local guard_lines=(
-        "responses/" "backups/" ".env" ".venv/" "*.pyc" "__pycache__/"
-        ".mkproj"
-    )
-    for line in "${guard_lines[@]}"; do
-        grep -qxF "$line" "$gitignore" 2>/dev/null || printf '%s\n' "$line" >> "$gitignore"
-    done
+    ignore_ensure "$project_dir" || return 1
 
     # Record whichever directive files already exist. Do NOT install new ones.
     # The old code unconditionally installed AGENTS.md from a stale v2 template

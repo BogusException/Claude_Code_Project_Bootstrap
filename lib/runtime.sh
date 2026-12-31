@@ -126,7 +126,7 @@ configure_git_guards() {
 }
 verify_privacy_rules() {
     local path
-    for path in responses/private.txt responses/.gitkeep backups/config.bak .claude/settings.local.json .venv/probe secrets/probe.key; do
+    for path in responses/private.txt responses/.gitkeep backups/config.bak .claude/settings.local.json .venv/probe secrets/probe.key .claude/worktrees/probe/x .worktrees/probe/x; do
         git -C "$PROJECT_DIR" check-ignore --no-index -q -- "$path" || {
             err "Missing ignore protection: $path"; return 1;
         }

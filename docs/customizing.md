@@ -28,7 +28,8 @@ Edit files directly inside the template subtree. Changes take effect on the next
 
 | To change | Edit |
 |-----------|------|
-| Default `.gitignore` | `templates/claude-code/project/.gitignore` |
+| Default `.gitignore` | `templates/claude-code/project/.gitignore`, and `lib/ignore.sh` for lines that existing projects must get too |
+| Files copied into agent worktrees | `templates/claude-code/project/.worktreeinclude` |
 | Default `.gitattributes` | `templates/claude-code/project/.gitattributes` |
 | Standing Claude instructions | `templates/claude-code/project/CLAUDE.md` |
 | `.env.example` format | `templates/claude-code/project/.env.example` |

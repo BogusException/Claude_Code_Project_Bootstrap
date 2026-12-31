@@ -1,0 +1,14 @@
+# Git-ignored files to copy into a new agent worktree. Same syntax as .gitignore.
+# A file is copied only when it matches a line here and git ignores it.
+# Read by Claude Code (--worktree, subagent worktrees, desktop app) and by the Codex desktop app.
+# Codex CLI worktrees and plain `git worktree add` do not read it: copy the files yourself.
+#
+# Each line puts another copy of a secret on disk. List only what the project needs to run.
+.env
+
+# Without this file, scan-secrets.sh skips the personal-identifier check in the worktree.
+.claude/private-identifiers.txt
+
+# Examples:
+# .env.local
+# config/secrets.json

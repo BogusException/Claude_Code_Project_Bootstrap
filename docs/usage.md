@@ -217,9 +217,10 @@ not bootstrapped with mkproj, enroll it:
 
     cd ~/Projects/legacy_project && mkproj adopt
 
-Adopt never modifies existing files. It only adds missing entries to `.gitignore`
-and installs AGENTS.md if absent, then writes `.mkproj` recording the current
-state. After adoption, `update` can install new template files and track
+Adopt changes one existing file: it adds the missing private and worktree paths to
+`.gitignore`, after a backup in `backups/` (see
+[privacy-and-security.md](privacy-and-security.md)). Then it writes `.mkproj`
+recording the current state. After adoption, `update` can install new template files and track
 further changes.
 
 ## Keybindings

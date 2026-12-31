@@ -55,9 +55,18 @@ desktop.ini
 
 # Agent-local state and credentials
 .claude/settings.local.json
+.claude/agent-memory-local/
+CLAUDE.local.md
+AGENTS.override.md
 .codex/auth.json
+.codex/history.jsonl
 .codex/sessions/
 .codex/log/
+
+# Agent worktrees: full checkouts of this repo, with copies of .env (see .worktreeinclude)
+.claude/worktrees/
+.codex/worktrees/
+.worktrees/
 
 # Per-developer private-identifier scan list (see docs/privacy-and-security.md).
 # Only the .example copy is tracked; the live file is per-machine.
@@ -74,6 +83,11 @@ desktop.ini
 *.key
 *.p12
 *.pfx
+*.ppk
+id_rsa
+id_ecdsa
+id_ed25519
+.netrc
 
 # PowerShell: Pester results, build output, transcripts
 TestResults/
