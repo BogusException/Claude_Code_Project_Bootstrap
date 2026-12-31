@@ -9,7 +9,7 @@ TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
 SKILL_NAME=""       # derived from PROJECT_NAME (cc-/cx- prefix dropped, underscores -> hyphens)
-MKPROJ_VERSION="3.10.0"
+MKPROJ_VERSION="3.10.1"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -199,7 +199,7 @@ MODES
               touches directive files. Never restores deleted optionals. If
               directive problems exist, prints them and exits non-zero even if
               infrastructure updates succeeded. Also adds missing .gitignore
-              lines, under the same limits as scan.
+              lines, unless scan would skip the project.
 
        check [DIR]
               Read-only. Walk all tracked files and report:
@@ -238,8 +238,9 @@ MODES
               DIR defaults to the current directory. Skips .git/, .venv/,
               node_modules/, and __pycache__/. Presents non-managed Claude
               Code projects separately and offers to adopt them. Adds missing
-              private and worktree paths to each .gitignore (backup first),
-              except in a protected or dirty project or one with a live session.
+              private and worktree paths to each .gitignore (backup first).
+              Skips a project that is protected, has uncommitted changes, or
+              has a live claude or codex session, and writes nothing there.
 
        status [DIR]
               Read-only scan: print one line per project showing its installed
@@ -1728,10 +1729,16 @@ run_scan_mode() {
     rm -f "$nested_tmp"
     [[ "$nested_found" == true ]] && warn "Full list: $nested_report"
 
-    # Once here: update_project reads the gate in a subshell, which would rebuild the index per project.
+    local gate skipped=0
+    # Once here: the gate runs in a subshell and update_project reads the gate in a subshell, which would rebuild the index per project.
     _au_build_live_index
     for d in "${managed[@]}"; do
         log "=== $d ==="
+        if gate="$(scan_gate "$d")"; then
+            warn "  skipped: $gate"
+            skipped=$((skipped + 1))
+            continue
+        fi
         update_project "$d" || had_issues=true
     done
 
@@ -1739,7 +1746,10 @@ run_scan_mode() {
         printf '\nClaude Code projects (not managed by mkproj):\n'
         for d in "${unmanaged[@]}"; do
             printf '  %s\n' "$d"
-            if [[ "$YES_MODE" == true ]]; then
+            if gate="$(scan_gate "$d")"; then
+                warn "  skipped: $gate"
+                skipped=$((skipped + 1))
+            elif [[ "$YES_MODE" == true ]]; then
                 adopt_project "$d"
             else
                 local adopt_ans
@@ -1747,6 +1757,9 @@ run_scan_mode() {
                 [[ "${adopt_ans,,}" == y ]] && adopt_project "$d"
             fi
         done
+    fi
+    if (( skipped > 0 )); then
+        warn "$skipped project(s) skipped, nothing written. Commit or close the session, then scan again."
     fi
 
     [[ "$had_issues" == false ]]

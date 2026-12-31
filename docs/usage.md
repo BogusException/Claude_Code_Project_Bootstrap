@@ -184,6 +184,9 @@ Update every mkproj-managed project under a directory:
 
     mkproj scan ~/Projects
 
+A scan skips a project that is protected, has uncommitted changes, or has a live
+claude or codex session. It writes nothing there and prints the reason.
+
 See which projects have pending changes without touching anything (exits 2 if any):
 
     mkproj status ~/Projects

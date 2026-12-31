@@ -142,6 +142,18 @@ audit_gate() {
     printf '%s\n' "$joined"
 }
 
+# scan_gate DIR  Prints why a scan must leave the project alone and returns 0. Returns 1 when it may write.
+# A folder without git is allowed: it has no uncommitted state to mix with.
+scan_gate() {
+    local dir="$1" reason
+    if ledger_is_protected "$dir"; then printf 'protected\n'; return 0; fi
+    reason="$(audit_gate "$dir")" || return 1
+    reason="${reason#not a git repository}"
+    reason="${reason#; }"
+    if [[ -z "$reason" ]]; then return 1; fi
+    printf '%s\n' "$reason"
+}
+
 # ---- checks (report only) ---------------------------------------------------
 
 # _au_excluded NAME  True for names the rename check must leave alone.

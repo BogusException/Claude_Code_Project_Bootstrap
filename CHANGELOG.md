@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.10.1] - 2026-12-31
+
+### Fixed
+- `mkproj scan` wrote template files into protected projects, projects with uncommitted changes and projects with a live claude or codex session. It now skips them, writes nothing there, prints the reason and a count, and does not offer to adopt them. A skip does not change the exit code.
+
 ## [3.10.0] - 2026-12-31 -- CRC32(bootstrap.sh) `37fc7abb`
 
 ### Added

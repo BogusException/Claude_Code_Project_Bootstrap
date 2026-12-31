@@ -1306,6 +1306,30 @@ class IgnoreAndWorktreeTests(unittest.TestCase):
             self.assertEqual((path/".gitignore").read_text(), "mine/\n.mkproj\n", path)
         self.assertIn("uncommitted changes", result.stdout + result.stderr)
 
+    def test_scan_writes_nothing_into_dirty_or_protected_projects(self):
+        def contents(path):
+            return {str(p.relative_to(path)): p.read_bytes() for p in path.rglob("*")
+                    if p.is_file() and ".git" not in p.relative_to(path).parts}
+        dirty = self.managed("dirty", "mine/\n.mkproj\n")
+        (dirty/"wip.txt").write_text("wip\n")
+        guarded = self.managed("guarded", "mine/\n.mkproj\n")
+        self.mkproj("protect", guarded)
+        loose = fixture_repo(self.base/"fleet"/"loose")  # not managed, uncommitted CLAUDE.md
+        (loose/"CLAUDE.md").write_text("# mine\n")
+        clean = self.managed("clean", "mine/\n.mkproj\n")
+        before = {p: contents(p) for p in (dirty, guarded, loose)}
+        result = self.mkproj("scan", self.base/"fleet", "--yes", "--agent=claude", ok=False)
+        for path, files in before.items():
+            self.assertEqual(contents(path), files, path)
+        self.assertTrue((clean/".worktreeinclude").is_file())
+        for text in ("skipped: uncommitted changes", "skipped: protected", "3 project(s) skipped"):
+            self.assertIn(text, result.stdout + result.stderr)
+
+    def test_scan_with_only_skipped_projects_exits_zero(self):
+        path = self.managed("guarded", "mine/\n.mkproj\n")
+        self.mkproj("protect", path)
+        self.mkproj("scan", self.base/"fleet", "--yes")
+
     def test_a_line_that_matches_a_tracked_file_is_reported_not_added(self):
         path = self.managed("tracked", ".mkproj\n", {"certs/public.pem": "cert\n"})
         result = self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
