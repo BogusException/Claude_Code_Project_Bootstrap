@@ -198,7 +198,8 @@ MODES
               Apply only infrastructure-tier auto-update decisions. Never
               touches directive files. Never restores deleted optionals. If
               directive problems exist, prints them and exits non-zero even if
-              infrastructure updates succeeded.
+              infrastructure updates succeeded. Also adds missing .gitignore
+              lines, under the same limits as scan.
 
        check [DIR]
               Read-only. Walk all tracked files and report:
@@ -236,7 +237,9 @@ MODES
               Recursively find and update all mkproj projects under DIR.
               DIR defaults to the current directory. Skips .git/, .venv/,
               node_modules/, and __pycache__/. Presents non-managed Claude
-              Code projects separately and offers to adopt them.
+              Code projects separately and offers to adopt them. Adds missing
+              private and worktree paths to each .gitignore (backup first),
+              except in a protected or dirty project or one with a live session.
 
        status [DIR]
               Read-only scan: print one line per project showing its installed
@@ -250,9 +253,10 @@ MODES
 
        adopt [NAME]
               Enroll an existing Claude Code project (one with .claude/ or
-              CLAUDE.md but no .mkproj) into mkproj management. Only adds
-              missing files; never modifies existing ones. Creates .mkproj
-              recording the current state.
+              CLAUDE.md but no .mkproj) into mkproj management. Adds missing
+              private and worktree paths to .gitignore (backup first) and
+              changes no other existing file. Creates .mkproj recording the
+              current state.
 
        migrate [DIR] [--apply]
               Upgrade a v2.x .mkproj registry to v3 format. Dry-run by default:
@@ -1724,6 +1728,8 @@ run_scan_mode() {
     rm -f "$nested_tmp"
     [[ "$nested_found" == true ]] && warn "Full list: $nested_report"
 
+    # Once here: update_project reads the gate in a subshell, which would rebuild the index per project.
+    _au_build_live_index
     for d in "${managed[@]}"; do
         log "=== $d ==="
         update_project "$d" || had_issues=true

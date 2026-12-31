@@ -344,7 +344,8 @@ update_project() {
         esac
     done
 
-    if [[ -z "$ignore_gate" ]]; then ignore_ensure "$project_dir" || return 1
+    if [[ "$stopped" == true ]]; then :
+    elif [[ -z "$ignore_gate" ]]; then ignore_ensure "$project_dir" || return 1
     else warn "  .gitignore not checked: $ignore_gate"; fi
 
     registry_touch_updated "$project_dir"

@@ -1282,6 +1282,20 @@ class IgnoreAndWorktreeTests(unittest.TestCase):
         self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
         self.assertEqual((path/".gitignore").read_text(), text)
 
+    def test_safe_update_adds_lines_to_an_edited_gitignore(self):
+        path = self.managed("safe", "mine/\n.mkproj\n")
+        self.mkproj("update", path, "--safe", ok=False)
+        self.assertTrue(self.ignored(path, ".claude/worktrees/x/a.py"))
+        self.assertTrue((path/".gitignore").read_text().startswith("mine/\n.mkproj\n"))
+
+    def test_setup_completes_an_existing_gitignore(self):
+        path = self.base/"sample"; path.mkdir()
+        (path/".gitignore").write_text("mine/\n")
+        command("bash", ROOT/"bootstrap.sh", "--agent=none", "--no-global", "sample",
+                cwd=self.base, env=self.env, data="y\nn\ny\n")
+        self.assert_covered(path)
+        self.assertTrue((path/".gitignore").read_text().startswith("mine/\n"))
+
     def test_dirty_and_protected_projects_are_left_alone(self):
         dirty = self.managed("dirty", "mine/\n.mkproj\n")
         (dirty/"wip.txt").write_text("wip\n")

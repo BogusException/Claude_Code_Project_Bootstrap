@@ -61,11 +61,11 @@ every `ask` to a hard block. Fixed in v3.1.1.
 |---|---|
 | new project | Installs the template file. If the folder already had one, adds the missing lines. |
 | `adopt` | Adds the missing lines. |
-| `scan`, `update`, `safe-update` | Add the missing lines, also when you edited the file. Skip a protected project, a project with uncommitted changes, and one with a live session. |
+| `scan`, `update --safe` | Add the missing lines, also when you edited the file. Skip a protected project, a project with uncommitted changes, and one with a live session. |
 
 The file is backed up to `backups/` first. A path that a broader line already covers is not added again. A line that matches a tracked file is reported and not added, because the Git guards would then refuse every commit of that file.
 
-Each project also gets `.worktreeinclude`, the list of ignored files to copy into a new worktree (`.env` and `.claude/private-identifiers.txt`). Claude Code and the Codex desktop app read it. The Codex docs exclude worktrees made on the command line.
+Each project also gets `.worktreeinclude`, the list of ignored files to copy into a new worktree (`.env` and `.claude/private-identifiers.txt`). Claude Code and the Codex desktop app read it. The Codex CLI does not (checked with 0.174.0: `codex exec --worktree` made the worktree in `~/.codex/worktrees` without `.env`).
 
 ## Sweeping a whole tree
 
