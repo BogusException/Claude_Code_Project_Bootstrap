@@ -10,7 +10,7 @@ Method (permanent): beastie is a client. `mkproj` runs from the `~/Apps/project-
 
 ## Next up (recommended order)
 
-- [ ] **Release v3.10.0** (ignore lines, `.worktreeinclude`, save-response fix): built, not pushed. Run `RELEASING.md`, then `release.sh`. Then pull the client. `mkproj scan` gives managed projects the lines, but it is a full template sync and also writes template files into protected and dirty projects (only the `.gitignore` step checks the gate). Fix that before a fleet run, or run `mkproj update DIR --safe` per project. Projects without `.mkproj` need `mkproj adopt`.
+- [ ] **`mkproj scan` ignores the gate**: it writes template files into protected and dirty projects; only the `.gitignore` step checks. Fix before a fleet run. Until then run `mkproj update DIR --safe` per project, and `mkproj adopt` for projects without `.mkproj`.
 - [ ] **Fleet audit** (direction in `CLAUDE.md`; plan in `~/Projects/cc-proj-cleanup/docs/mkproj-plan.md` section 7). Step 1 released in v3.4.0: `mkproj audit`, `protect`, `unprotect`, ledger in `.mkproj`, gates (dirty, live session, lock, not git), 9 tests. Next: (b) rename check with fix and `undo`, covering the history folder, stale venv paths, `venv` as well as `.venv`, a bare repo with another name, `projectName`; (c) template sync check; (d) purpose block; (e) session-start hook. Open question for the user: 7 of 42 proposed renames fail `validate_name` (capitals, spaces). Relax the rule for existing folders?
 - [ ] **Fix the ineffective deny rules** in generated `.claude/settings.json`: `Write(**/secrets/**)`, `Write(**/*.pem)`, `Write(**/*.key)` are not matched by Claude Code (only `Edit(path)` rules apply). Use `Edit(...)` and add `Read(...)` denies. Check `generate_settings_json`.
 - [ ] **`block-dangerous-commands.sh` false positive**: a redirect to `/dev/null` directly followed by `;` or `)` is denied as a device write, because the safe-list pattern wants a space or line end after the name. Fix the pattern in the template, with a test.
@@ -38,6 +38,7 @@ These change other projects. Each needs per-project review or confirmation by de
 
 ## Done
 
+- **v3.10.0**: worktree and private paths ignored in every template and by setup, `adopt`, `scan`, `update --safe` (`lib/ignore.sh`); `.worktreeinclude`; `save-response.sh` saves the typed prompt. 115 reliability tests.
 - **v3.7.0**: `mkproj connect` and `connect.ps1` / `connect.sh` for every project; kebab-case rule for new names; `name_prefix` in `.mkproj`.
 - **v3.6.0**: Codex projects get a full `AGENTS.md` (generated from `CLAUDE.md` by `build-templates.sh`, every template) instead of a pointer to a missing `CLAUDE.md`.
 - **v3.5.1**: template menu asked once (choice passed through the screen relaunch); agent menu lists only installed agents and names the project and template.
