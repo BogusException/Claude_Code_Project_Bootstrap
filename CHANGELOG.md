@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.10.0] - 2026-12-31
+## [3.10.0] - 2026-12-31 -- CRC32(bootstrap.sh) `37fc7abb`
 
 ### Added
 - Every template ignores `.claude/worktrees/`, `.codex/worktrees/` and `.worktrees/`, plus private files that were not covered: `CLAUDE.local.md`, `AGENTS.override.md`, `.claude/agent-memory-local/`, `.codex/history.jsonl`, `*.ppk`, `id_rsa`, `id_ecdsa`, `id_ed25519`, `.netrc`.
