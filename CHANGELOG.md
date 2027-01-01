@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.10.2] - 2026-12-31
+## [3.10.2] - 2026-12-31 -- CRC32(bootstrap.sh) `efa4e0f0`
 
 ### Fixed
 - `mkproj scan` listed agent worktrees (`.claude/worktrees/`, `.codex/worktrees/`, `.worktrees/`) as unmanaged projects, and `--yes` adopted them. `scan`, `status`, `pending` and the privacy scan now leave them out.
