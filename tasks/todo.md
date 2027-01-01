@@ -10,7 +10,7 @@ Method (permanent): beastie is a client. `mkproj` runs from the `~/Apps/project-
 
 ## Next up (recommended order)
 
-- [ ] **Release v3.10.1** (`scan` skips protected, dirty and live projects), then pull the client and run `mkproj scan ~/Projects`. Projects without `.mkproj` need `mkproj adopt`.
+- [ ] **Fleet scan** (needs your yes, changes other projects): run `mkproj scan ~/Projects` with v3.10.1 or later, without `--yes` (that adopts every unmanaged project). Skipped projects need a commit or a closed session first.
 - [ ] **Fleet audit** (direction in `CLAUDE.md`; plan in `~/Projects/cc-proj-cleanup/docs/mkproj-plan.md` section 7). Step 1 released in v3.4.0: `mkproj audit`, `protect`, `unprotect`, ledger in `.mkproj`, gates (dirty, live session, lock, not git), 9 tests. Next: (b) rename check with fix and `undo`, covering the history folder, stale venv paths, `venv` as well as `.venv`, a bare repo with another name, `projectName`; (c) template sync check; (d) purpose block; (e) session-start hook. Open question for the user: 7 of 42 proposed renames fail `validate_name` (capitals, spaces). Relax the rule for existing folders?
 - [ ] **Fix the ineffective deny rules** in generated `.claude/settings.json`: `Write(**/secrets/**)`, `Write(**/*.pem)`, `Write(**/*.key)` are not matched by Claude Code (only `Edit(path)` rules apply). Use `Edit(...)` and add `Read(...)` denies. Check `generate_settings_json`.
 - [ ] **`block-dangerous-commands.sh` false positive**: a redirect to `/dev/null` directly followed by `;` or `)` is denied as a device write, because the safe-list pattern wants a space or line end after the name. Fix the pattern in the template, with a test.
