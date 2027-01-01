@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.10.2] - 2026-12-31
+
+### Fixed
+- `mkproj scan` listed agent worktrees (`.claude/worktrees/`, `.codex/worktrees/`, `.worktrees/`) as unmanaged projects, and `--yes` adopted them. `scan`, `status`, `pending` and the privacy scan now leave them out.
+- An updated project kept its old version in `.mkproj`, so `status` and `audit` reported it as outdated. `scan` and `update` now record the applied version. `update --safe`, a stopped review and a failed write keep the old version, because some template changes were not applied.
+- `scan` ended with "mkproj failed" and exit 1 after it kept the user's version of a file, or after the user answered every conflict. That is now a success. Exit 1 remains for a deferred or stopped review, a directive file that needs review, a missing agent and a failed write, and the output names the projects.
+- `scan` and `update` ignored a template file that could not be written. They now report it.
+
 ## [3.10.1] - 2026-12-31 -- CRC32(bootstrap.sh) `a3c4e251`
 
 ### Fixed

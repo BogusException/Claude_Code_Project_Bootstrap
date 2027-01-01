@@ -9,7 +9,7 @@ TEMPLATE_NAME=""    # set in initialize(); empty = prompt user
 TEMPLATE_DIR=""     # set in initialize() after TEMPLATE_NAME is resolved
 MODULE_NAME=""      # derived from PROJECT_NAME (hyphens -> underscores)
 SKILL_NAME=""       # derived from PROJECT_NAME (cc-/cx- prefix dropped, underscores -> hyphens)
-MKPROJ_VERSION="3.10.1"
+MKPROJ_VERSION="3.10.2"
 INSTALL_KEYBINDINGS=false
 TEST_MODE=false
 SETUP_LOCAL_REPO=false
@@ -241,6 +241,8 @@ MODES
               private and worktree paths to each .gitignore (backup first).
               Skips a project that is protected, has uncommitted changes, or
               has a live claude or codex session, and writes nothing there.
+              Agent worktrees are not listed. Exits 1 and names the project
+              when a file needs review or could not be written.
 
        status [DIR]
               Read-only scan: print one line per project showing its installed
@@ -1700,7 +1702,7 @@ run_list_tiers_mode() {
 }
 
 run_scan_mode() {
-    local had_issues=false
+    local attention=()
     local managed=() unmanaged=()
     while IFS= read -r line; do
         case "$line" in
@@ -1739,7 +1741,7 @@ run_scan_mode() {
             skipped=$((skipped + 1))
             continue
         fi
-        update_project "$d" || had_issues=true
+        update_project "$d" || attention+=("$d")
     done
 
     if (( ${#unmanaged[@]} )); then
@@ -1762,7 +1764,12 @@ run_scan_mode() {
         warn "$skipped project(s) skipped, nothing written. Commit or close the session, then scan again."
     fi
 
-    [[ "$had_issues" == false ]]
+    if (( ${#attention[@]} )); then
+        err "${#attention[@]} project(s) need attention, see the messages above:"
+        for d in "${attention[@]}"; do err "  $d"; done
+        # A direct exit: the ERR trap would report a crash.
+        exit 1
+    fi
 }
 
 run_status_mode() {

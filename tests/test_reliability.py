@@ -1343,6 +1343,83 @@ class IgnoreAndWorktreeTests(unittest.TestCase):
         self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
         self.assertIn(".worktrees/", (path/".gitignore").read_text().splitlines())
 
+    def registry(self, path, **changes):
+        data = json.loads((path/".mkproj").read_text())
+        if changes:
+            data.update(changes)
+            (path/".mkproj").write_text(json.dumps(data))
+        return data
+
+    def current_version(self):
+        return re.search(r'^MKPROJ_VERSION="(.+)"', (ROOT/"bootstrap.sh").read_text(), re.M).group(1)
+
+    def conflicting(self, name):
+        """A project whose test.sh was changed by the user and by the template."""
+        path = self.managed(name, ".mkproj\n", {"test.sh": "echo mine\n"})
+        self.registry(path, mkproj_version="3.7.0", files={"test.sh": {
+            "template_hash": "old", "installed_hash": "old", "status": "installed", "tier": "optional"}})
+        return path
+
+    def test_scan_does_not_treat_an_agent_worktree_as_a_project(self):
+        path = self.managed("main", ".mkproj\n.claude/worktrees/\n.codex/worktrees/\n.worktrees/\n")
+        trees = [path/".claude/worktrees/a", path/".codex/worktrees/b", path/".worktrees/c"]
+        for tree in trees:
+            git(path, "worktree", "add", "-q", "-b", tree.name, tree)
+        result = self.mkproj("scan", self.base/"fleet", "--yes", "--agent=claude", ok=False)
+        for tree in trees:
+            self.assertFalse((tree/".mkproj").exists(), tree)
+            self.assertEqual(git(tree, "status", "--porcelain").stdout, "")
+            self.assertNotIn(str(tree), result.stdout + result.stderr)
+        self.assertTrue((path/".worktreeinclude").is_file())
+        # A worktree that is named on purpose is still found.
+        named = self.mkproj("status", trees[0], ok=False)
+        self.assertIn("no .mkproj", named.stdout)
+
+    def test_scan_records_the_version_it_applied(self):
+        path = self.managed("old", ".mkproj\n")
+        self.registry(path, mkproj_version="3.7.0")
+        self.mkproj("scan", self.base/"fleet", "--yes")
+        self.assertEqual(self.registry(path)["mkproj_version"], self.current_version())
+
+    def test_safe_update_keeps_the_old_version_because_it_skips_files(self):
+        path = self.managed("old", ".mkproj\n")
+        self.registry(path, mkproj_version="3.7.0")
+        self.mkproj("update", path, "--safe")
+        self.assertEqual(self.registry(path)["mkproj_version"], "3.7.0")
+
+    def test_scan_that_keeps_a_user_file_succeeds(self):
+        path = self.conflicting("kept")
+        result = self.mkproj("scan", self.base/"fleet", "--yes")
+        self.assertEqual((path/"test.sh").read_text(), "echo mine\n")
+        self.assertIn("kept (conflict, --yes): test.sh", result.stdout + result.stderr)
+        self.assertNotIn("mkproj failed", result.stdout + result.stderr)
+        self.assertEqual(self.registry(path)["mkproj_version"], self.current_version())
+
+    def test_conflict_answers_decide_the_update_result(self):
+        for answer, code in (("u", 0), ("k", 0), ("d", 1), ("s", 1)):
+            with self.subTest(answer=answer):
+                path = self.conflicting(f"answer-{answer}")
+                result = command("bash", "-c", 'source "$1/bootstrap.sh"; TEMPLATE_DIR="$1/templates/claude-code"; '
+                                 'VERBOSE=false QUIET=false YES_MODE=false; '
+                                 'show_conflict_ui() { printf "%s\\n" "$ANSWER"; }; update_project "$2" || exit 1',
+                                 "t", ROOT, path, env={**self.env, "ANSWER": answer}, ok=False)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                version = "3.7.0" if answer == "s" else self.current_version()
+                self.assertEqual(self.registry(path)["mkproj_version"], version)
+
+    def test_scan_names_a_project_it_could_not_update(self):
+        path = self.managed("blocked", ".mkproj\n", {"docs": "a file where the template has a folder\n"})
+        self.registry(path, mkproj_version="3.7.0")
+        good = self.managed("good", ".mkproj\n")
+        result = self.mkproj("scan", self.base/"fleet", "--yes", ok=False)
+        text = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 1, text)
+        self.assertIn("could not write: docs/", text)
+        self.assertRegex(text, r"1 project\(s\) need attention.*\n.*blocked")
+        self.assertNotIn("mkproj failed", text)
+        self.assertEqual(self.registry(path)["mkproj_version"], "3.7.0")
+        self.assertEqual(self.registry(good)["mkproj_version"], self.current_version())
+
 
 def pwsh_has(module, minimum="0.0"):
     if not PWSH:

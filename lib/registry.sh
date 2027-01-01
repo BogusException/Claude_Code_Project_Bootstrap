@@ -100,12 +100,12 @@ registry_remove_file() {
     mv -T -- "$tmp" "$f"
 }
 
-# registry_touch_updated PROJECT_DIR
+# registry_touch_updated PROJECT_DIR [APPLIED_VERSION]
 registry_touch_updated() {
     local f; f="$(registry_path "$1")"
     local now; now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     local tmp; tmp="$(mktemp "$(dirname "$f")/.mkproj.XXXXXXXX")"
-    jq --arg t "$now" '.updated_at = $t' "$f" > "$tmp"
+    jq --arg t "$now" --arg v "${2:-}" '.updated_at = $t | if $v == "" then . else .mkproj_version = $v end' "$f" > "$tmp"
     mv -T -- "$tmp" "$f"
 }
 

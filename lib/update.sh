@@ -121,14 +121,15 @@ apply_template_file() {
     local project_dir="$1" rel="$2"
     local project_name; project_name="$(basename "$project_dir")"
     local disk_path="$project_dir/$rel"
-    mkdir -p "$(dirname "$disk_path")"
+    # Explicit returns: a scan calls this where errexit is off.
+    mkdir -p "$(dirname "$disk_path")" || return 1
 
     if [[ "$rel" == ".claude/settings.json" ]]; then
-        generate_settings_json > "$disk_path"
+        generate_settings_json > "$disk_path" || return 1
     else
         local tpl_path; tpl_path="$(project_to_template_path "$rel")"
         [[ -f "$tpl_path" ]] || { err "Template not found: $tpl_path"; return 1; }
-        sed "s/{{PROJECT_NAME}}/$project_name/g" "$tpl_path" > "$disk_path"
+        sed "s/{{PROJECT_NAME}}/$project_name/g" "$tpl_path" > "$disk_path" || return 1
     fi
 
     local tpl_hash disk_hash tier
@@ -186,9 +187,16 @@ show_conflict_ui() {
     printf '%s\n' "${choice,,}"
 }
 
+# _apply_or_flag PROJECT_DIR REL_PATH  Uses write_failed of update_project.
+_apply_or_flag() {
+    apply_template_file "$1" "$2" && return 0
+    err "  could not write: $2"
+    write_failed=true
+}
+
 # _handle_update_decision PROJECT_DIR REL_PATH DECISION
 # Returns: 0 (continue), 1 (stopped)
-# Sets had_conflict=true when needed.
+# Sets had_conflict=true when something is left for the user, and write_failed=true when a file could not be written.
 _handle_update_decision() {
     local project_dir="$1" rel="$2" decision="$3"
     local tier; tier="$(file_tier "$rel")"
@@ -204,7 +212,7 @@ _handle_update_decision() {
                 return 0
             fi
             log "  updating: $rel"
-            apply_template_file "$project_dir" "$rel" ;;
+            _apply_or_flag "$project_dir" "$rel" ;;
 
         overwrite_default)
             if [[ "${SAFE_MODE:-false}" == true && "$tier" != "infrastructure" ]]; then
@@ -212,7 +220,7 @@ _handle_update_decision() {
                 return 0
             fi
             log "  overwriting old template default: $rel"
-            apply_template_file "$project_dir" "$rel" ;;
+            _apply_or_flag "$project_dir" "$rel" ;;
 
         skip_user_edit)
             [[ "$VERBOSE" == true ]] && log "  kept (user edits): $rel" ;;
@@ -234,19 +242,20 @@ _handle_update_decision() {
 
         new_file)
             log "  installing new file: $rel"
-            apply_template_file "$project_dir" "$rel" ;;
+            _apply_or_flag "$project_dir" "$rel" ;;
 
         untracked)
             [[ "$VERBOSE" == true ]] && log "  untracked (exists, not from template): $rel" ;;
 
         conflict_directive)
-            had_conflict=true
             if [[ "${CHECK_MODE:-false}" == true ]]; then
+                had_conflict=true
                 err "  [ERROR] directive conflict: $rel"
                 return 0
             fi
             if [[ "$YES_MODE" == true ]]; then
-                # Keep existing -- never auto-overwrite directives
+                # Keep existing -- never auto-overwrite directives. A person still has to review it.
+                had_conflict=true
                 log "  kept (directive conflict, --yes keeps existing): $rel"
                 registry_set_file "$project_dir" "$rel" \
                     "$(current_template_hash "$rel")" \
@@ -254,11 +263,12 @@ _handle_update_decision() {
             else
                 local choice; choice="$(show_conflict_ui "$project_dir" "$rel")"
                 case "$choice" in
-                    u) apply_template_file "$project_dir" "$rel" ;;
+                    u) _apply_or_flag "$project_dir" "$rel" ;;
                     k) registry_set_file "$project_dir" "$rel" \
                            "$(current_template_hash "$rel")" \
                            "$(sha256sum "$project_dir/$rel" | cut -d' ' -f1)" "installed" "$tier" ;;
-                    d) registry_set_file "$project_dir" "$rel" \
+                    d) had_conflict=true
+                       registry_set_file "$project_dir" "$rel" \
                            "$(current_template_hash "$rel")" \
                            "$(sha256sum "$project_dir/$rel" | cut -d' ' -f1)" "deferred" "$tier" ;;
                     s) return 1 ;;
@@ -266,8 +276,8 @@ _handle_update_decision() {
             fi ;;
 
         conflict)
-            had_conflict=true
             if [[ "${CHECK_MODE:-false}" == true ]]; then
+                had_conflict=true
                 warn "  [WARNING] conflict: $rel (tier=$tier)"
                 return 0
             fi
@@ -279,11 +289,12 @@ _handle_update_decision() {
             else
                 local choice; choice="$(show_conflict_ui "$project_dir" "$rel")"
                 case "$choice" in
-                    u) apply_template_file "$project_dir" "$rel" ;;
+                    u) _apply_or_flag "$project_dir" "$rel" ;;
                     k) registry_set_file "$project_dir" "$rel" \
                            "$(current_template_hash "$rel")" \
                            "$(sha256sum "$project_dir/$rel" | cut -d' ' -f1)" "installed" "$tier" ;;
-                    d) registry_set_file "$project_dir" "$rel" \
+                    d) had_conflict=true
+                       registry_set_file "$project_dir" "$rel" \
                            "$(current_template_hash "$rel")" \
                            "$(sha256sum "$project_dir/$rel" | cut -d' ' -f1)" "deferred" "$tier" ;;
                     s) return 1 ;;
@@ -296,7 +307,7 @@ _handle_update_decision() {
 # update_project PROJECT_DIR
 update_project() {
     local project_dir="$1"
-    local had_conflict=false stopped=false
+    local had_conflict=false stopped=false write_failed=false
 
     if ! registry_exists "$project_dir" && ! _is_claude_project "$project_dir"; then
         err "$project_dir is not a mkproj project."
@@ -348,7 +359,12 @@ update_project() {
     elif [[ -z "$ignore_gate" ]]; then ignore_ensure "$project_dir" || return 1
     else warn "  .gitignore not checked: $ignore_gate"; fi
 
-    registry_touch_updated "$project_dir"
+    # Safe mode, a stop and a failed write leave template changes out, so the old version stays recorded.
+    local applied_version=""
+    if [[ "$stopped" == false && "$write_failed" == false && "${SAFE_MODE:-false}" != true ]]; then
+        applied_version="$MKPROJ_VERSION"
+    fi
+    registry_touch_updated "$project_dir" "$applied_version"
 
     # In safe mode, exit non-zero if any directive problems exist
     if [[ "${SAFE_MODE:-false}" == true && "$directive_issues" -gt 0 ]]; then
@@ -356,7 +372,7 @@ update_project() {
         return 1
     fi
 
-    [[ "$had_conflict" == false && "$stopped" == false ]]
+    [[ "$had_conflict" == false && "$stopped" == false && "$write_failed" == false ]]
 }
 
 # check_project PROJECT_DIR
@@ -611,13 +627,15 @@ _is_claude_project() {
 
 # scan_projects ROOT_DIR
 # Echoes lines: "managed:PATH" or "unmanaged:PATH"
+# An agent worktree is a second checkout of its project, not a project.
 scan_projects() {
     local root="$1"
     while IFS= read -r -d '' item; do
         printf 'managed:%s\n' "$(dirname "$item")"
     done < <(find -L "$root" \
         \( -name ".git" -o -name ".venv" -o -name "node_modules" \
-           -o -name "__pycache__" -o -name "backups" -o -name "responses" \) \
+           -o -name "__pycache__" -o -name "backups" -o -name "responses" \
+           -o -name ".worktrees" -o -path "*/.claude/worktrees" -o -path "*/.codex/worktrees" \) \
         -prune -o \
         -name ".mkproj" -print0 2>/dev/null || true)
 
@@ -627,7 +645,8 @@ scan_projects() {
         printf 'unmanaged:%s\n' "$dir"
     done < <(find -L "$root" \
         \( -name ".git" -o -name ".venv" -o -name "node_modules" \
-           -o -name "__pycache__" -o -name "backups" -o -name "responses" \) \
+           -o -name "__pycache__" -o -name "backups" -o -name "responses" \
+           -o -name ".worktrees" -o -path "*/.claude/worktrees" -o -path "*/.codex/worktrees" \) \
         -prune -o \
         -name "CLAUDE.md" -print0 2>/dev/null || true)
 }
